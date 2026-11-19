@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="currentColor">
+    <style>
+        :root {
+            color: #141414;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                color: #f5f5f5;
+            }
+        }
+    </style>
+    <path d="M4 41 21 7h10l6 12-16 9-7 13Z" />
+    <path d="m32 24 13 17H33l-9-11Z" />
+</svg>

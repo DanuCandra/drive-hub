@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PortalSelect from '@/components/app/PortalSelect.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Check, Copy, Maximize2 } from '@lucide/vue';
@@ -106,12 +107,12 @@ onBeforeUnmount(() => clearTimeout(recoveryTimer));
             </nav>
             <div v-if="view === 'home'" class="ds-preview-controls">
                 <label for="ds-data-state">Tampilan data</label>
-                <select id="ds-data-state" v-model="dataState">
+                <PortalSelect id="ds-data-state" v-model="dataState">
                     <option value="ready">Terisi</option>
                     <option value="loading">Loading</option>
                     <option value="empty">Kosong</option>
                     <option value="error">Gagal</option>
-                </select>
+                </PortalSelect>
                 <label class="ds-check-control"
                     ><input v-model="longText" type="checkbox" />Teks panjang</label
                 >

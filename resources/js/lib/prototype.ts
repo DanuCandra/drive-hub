@@ -7,6 +7,7 @@ import type {
     SessionNote,
     WorkSession,
     WorkTimes,
+    ScheduleChangeRequest,
 } from '../types/prototype';
 
 export function validTimestamp(value: unknown): value is string {
@@ -92,7 +93,7 @@ export function plannedDepartureAt(origin: Origin, standard: StandardSnapshot): 
     ).toISOString();
 }
 export function calculateSessionWorkTimes(session: WorkSession): WorkTimes {
-    return calculateWorkTimes(
+    const original = calculateWorkTimes(
         session.origin,
         {
             ...session.standard,
@@ -102,6 +103,13 @@ export function calculateSessionWorkTimes(session: WorkSession): WorkTimes {
         },
         session.confirmations,
     );
+    const selection = session.returnSelections.at(-1);
+    const end = calculateWorkTimes(
+        selection?.destination ?? session.origin,
+        selection?.standard ?? session.standard,
+        session.confirmations.filter((event) => event.type === 'DROPPED_OFF'),
+    );
+    return checkedTimes(original.startAt, end.endAt);
 }
 export function selectReturnService(
     session: WorkSession,
@@ -109,19 +117,25 @@ export function selectReturnService(
     userId: string,
     standard: StandardSnapshot,
     now: string,
+    destination: Origin = session.origin,
 ): WorkSession {
     if (actor.role !== 'driver' || actor.id !== session.driverId)
         throw new Error('Hanya Driver terkait yang dapat memilih layanan pulang.');
     if (session.confirmations.some((e) => e.type === 'DROPPED_OFF'))
         throw new Error('User pulang tidak dapat diganti setelah konfirmasi turun tersimpan.');
-    if (!userId || !validTimestamp(now) || !validTimestamp(standard.pickupAt))
+    if (
+        !['AST', 'MESS'].includes(destination) ||
+        !userId ||
+        !validTimestamp(now) ||
+        !validTimestamp(standard.pickupAt)
+    )
         throw new Error('Pilihan layanan pulang belum valid.');
     calculateWorkTimes(session.origin, standard, []);
     return {
         ...session,
         returnSelections: [
             ...session.returnSelections,
-            { userId, selectedAt: now, standard: { ...standard } },
+            { userId, destination, selectedAt: now, standard: { ...standard } },
         ],
     };
 }
@@ -272,6 +286,85 @@ export function reviewSession(
         ],
     };
 }
+export function createScheduleRequest(
+    actor: PrototypeAccount,
+    input: { serviceDate: string; targetTime: string; reason: string },
+    referencePickupTime: string,
+    requests: ScheduleChangeRequest[],
+    now: string,
+    id: string,
+): ScheduleChangeRequest {
+    if (actor.role !== 'user') throw new Error('Permintaan hanya dapat dibuat oleh User.');
+    const request: ScheduleChangeRequest = {
+        ...input,
+        reason: input.reason.trim(),
+        referencePickupTime,
+        id,
+        userId: actor.id,
+        createdAt: now,
+        status: 'pending',
+    };
+    validateScheduleRequest(request);
+    const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date(now));
+    if (
+        input.serviceDate < today ||
+        Date.parse(`${input.serviceDate}T${input.targetTime}:00+07:00`) <= Date.parse(now)
+    )
+        throw new Error('Pilih tanggal dan waktu jemput yang belum lewat.');
+    if (
+        requests.some(
+            (r) =>
+                r.userId === actor.id &&
+                r.serviceDate === input.serviceDate &&
+                r.status === 'pending',
+        )
+    )
+        throw new Error(
+            'Masih ada permintaan untuk tanggal ini. Batalkan terlebih dahulu jika ingin mengganti.',
+        );
+    return request;
+}
+export function cancelScheduleRequest(
+    request: ScheduleChangeRequest,
+    actor: PrototypeAccount,
+    now: string,
+): ScheduleChangeRequest {
+    if (actor.role !== 'user' || request.userId !== actor.id)
+        throw new Error('Permintaan tidak tersedia.');
+    if (request.status !== 'pending') throw new Error('Permintaan sudah dibatalkan.');
+    if (!validTimestamp(now) || Date.parse(now) < Date.parse(request.createdAt))
+        throw new Error('Waktu pembatalan tidak valid.');
+    return { ...request, status: 'cancelled', cancelledAt: now };
+}
+function validateScheduleRequest(request: ScheduleChangeRequest): void {
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (
+        !request ||
+        typeof request.id !== 'string' ||
+        !request.id ||
+        typeof request.userId !== 'string' ||
+        !validTimestamp(`${request.serviceDate}T00:00:00+07:00`) ||
+        !time.test(request.targetTime) ||
+        !time.test(request.referencePickupTime) ||
+        request.targetTime >= request.referencePickupTime ||
+        typeof request.reason !== 'string' ||
+        !request.reason.trim() ||
+        request.reason.length > 500 ||
+        !validTimestamp(request.createdAt) ||
+        !['pending', 'cancelled'].includes(request.status) ||
+        (request.status === 'cancelled' &&
+            (!validTimestamp(request.cancelledAt) ||
+                Date.parse(request.cancelledAt) < Date.parse(request.createdAt)))
+    )
+        throw new Error(
+            'Isi tanggal, waktu lebih awal dari jadwal, dan alasan maksimal 500 karakter.',
+        );
+}
 export function parsePrototypeData(raw: string | null): PrototypeData {
     if (raw === null) return { version: 5, sessions: [] };
     const data: unknown = JSON.parse(raw);
@@ -319,6 +412,10 @@ export function parsePrototypeData(raw: string | null): PrototypeData {
         if (!Array.isArray(session.returnSelections))
             throw new Error('Pilihan pulang tidak valid.');
         for (const selection of session.returnSelections) {
+            if (!selection) throw new Error('Pilihan pulang tidak valid.');
+            selection.destination ??= session.origin;
+            if (!['AST', 'MESS'].includes(selection.destination))
+                throw new Error('Tujuan pulang tidak valid.');
             if (
                 !selection ||
                 typeof selection.userId !== 'string' ||
@@ -383,6 +480,15 @@ export function parsePrototypeData(raw: string | null): PrototypeData {
             )
                 throw new Error('Riwayat koreksi tidak valid.');
             checkedTimes(revision.after.startAt, revision.after.endAt);
+        }
+    }
+    if ('requests' in data) {
+        if (!Array.isArray(data.requests)) throw new Error('Data permintaan tidak valid.');
+        const ids = new Set<string>();
+        for (const request of data.requests) {
+            validateScheduleRequest(request);
+            if (ids.has(request.id)) throw new Error('Permintaan duplikat.');
+            ids.add(request.id);
         }
     }
     return data as PrototypeData;

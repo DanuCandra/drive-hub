@@ -17,6 +17,8 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Conventions
 
+- When the owner removes a persisted form field or feature, remove its unused database columns/tables through a new migration as part of the same change, together with API validation, models, relations, seeders, and UI references. Do not leave obsolete storage behind after hiding a control. Keep required internal history/audit data distinct from removed inputs and explain any retained internal fields.
+
 - You must follow all existing code conventions used in this application. When creating or editing a file, check sibling files for the correct structure, approach, and naming.
 - Use descriptive names for variables and methods. For example, `isRegisteredForDiscounts`, not `discount()`.
 - Check for existing components to reuse before writing a new one.

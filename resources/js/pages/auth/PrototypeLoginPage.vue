@@ -1,140 +1,103 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { ArrowRight, Eye, EyeOff } from '@lucide/vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ArrowRight } from '@lucide/vue';
 import AppBrand from '@/components/app/AppBrand.vue';
 import DesignSystemButton from '@/components/app/DesignSystemButton.vue';
+import PasswordField from '@/components/app/PasswordField.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { prototypeAccounts } from '@/mocks/prototype';
-import { usePrototypeStore } from '@/stores/prototype';
-import { roleHome } from '@/lib/prototype-navigation';
-
-const store = usePrototypeStore();
+import { useAuthStore } from '@/stores/auth';
+import { allowedRedirect } from '@/lib/auth-navigation';
+import { apiErrors, apiMessage } from '@/services/http';
+import '../../../css/auth.css';
+const auth = useAuthStore();
 const router = useRouter();
-const login = ref('');
+const route = useRoute();
+const nik = ref('');
 const password = ref('');
-const demoAccount = ref('DRV001');
-const showPassword = ref(false);
 const busy = ref(false);
 const error = ref('');
-function fillDemo(): void {
-    login.value = demoAccount.value;
-    password.value = 'drivehub';
-    error.value = '';
-}
+const nikError = ref('');
+const passwordError = ref('');
 async function signIn(): Promise<void> {
     if (busy.value) return;
     error.value = '';
-    if (!login.value.trim() || !password.value) {
-        error.value = 'Isi ID akun dan kata sandi terlebih dahulu.';
+    nikError.value = '';
+    passwordError.value = '';
+    if (!nik.value.trim() || !password.value) {
+        if (!nik.value.trim()) nikError.value = 'Isi NIK.';
+        if (!password.value) passwordError.value = 'Isi kata sandi.';
         await nextTick();
-        document.getElementById(!login.value.trim() ? 'portal-login' : 'portal-password')?.focus();
+        document.getElementById(!nik.value.trim() ? 'login-nik' : 'login-password')?.focus();
         return;
     }
     busy.value = true;
     try {
-        await store.signIn(login.value, password.value);
+        await auth.signIn(nik.value, password.value);
         password.value = '';
-        await router.replace(roleHome(store.account!.role));
+        await router.replace(allowedRedirect(route.query.next, auth.account!.role));
     } catch (reason) {
-        error.value = reason instanceof Error ? reason.message : 'Belum bisa masuk. Coba lagi.';
+        const fields = apiErrors(reason);
+        nikError.value = fields.nik?.[0] ?? '';
+        error.value = Object.keys(fields).length ? '' : apiMessage(reason);
+        passwordError.value = fields.password?.[0] ?? '';
         await nextTick();
-        document.getElementById('portal-login')?.focus();
+        document.getElementById(passwordError.value ? 'login-password' : 'login-nik')?.focus();
     } finally {
         busy.value = false;
     }
 }
 </script>
-
 <template>
-    <div class="ds-preview portal-root">
+    <div class="ds-preview portal-root drivehub-login">
         <a class="skip-link" href="#main-content">Lewati ke konten</a>
         <main id="main-content" class="ds-phone ds-login" tabindex="-1">
-            <header class="ds-app-header ds-login-header">
-                <AppBrand class="ds-brand ds-brand--inverse" compact />
-                <h1>Masuk ke DriveHub</h1>
-                <p>Layanan sopir AST Indonesia</p>
+            <div class="login-photo" aria-hidden="true"></div>
+            <header class="login-masthead">
+                <AppBrand class="login-brand" stacked company-name="PT AST INDONESIA" />
             </header>
-            <div class="ds-login-content">
+            <div class="ds-login-content login-body">
+                <h1 class="sr-only">Masuk</h1>
                 <form class="ds-login-form" novalidate :aria-busy="busy" @submit.prevent="signIn">
+                    <p v-if="route.query.expired && !error" class="ds-section-note" role="status">
+                        Sesi berakhir. Silakan masuk kembali.
+                    </p>
                     <div class="ds-field">
-                        <Label for="portal-login" class="ds-label">ID akun</Label
-                        ><Input
-                            id="portal-login"
-                            v-model="login"
+                        <Label for="login-nik" class="ds-label">NIK</Label>
+                        <Input
+                            id="login-nik"
+                            v-model="nik"
                             class="ds-input"
                             autocomplete="username"
-                            placeholder="Masukkan ID akun"
+                            autocapitalize="none"
+                            :spellcheck="false"
+                            maxlength="50"
                             :disabled="busy"
-                            :aria-invalid="!!error"
-                            :aria-describedby="error ? 'portal-login-error' : undefined"
+                            :aria-invalid="!!nikError"
+                            :aria-describedby="nikError ? 'login-nik-error' : undefined"
                         />
+                        <p v-if="nikError" id="login-nik-error" role="alert" class="ds-form-error">
+                            {{ nikError }}
+                        </p>
                     </div>
-                    <div class="ds-field">
-                        <Label for="portal-password" class="ds-label">Kata sandi</Label>
-                        <div class="ds-password-control">
-                            <Input
-                                id="portal-password"
-                                v-model="password"
-                                class="ds-input ds-input--password"
-                                :type="showPassword ? 'text' : 'password'"
-                                autocomplete="current-password"
-                                placeholder="Masukkan kata sandi"
-                                :disabled="busy"
-                                :aria-invalid="!!error"
-                                :aria-describedby="error ? 'portal-login-error' : undefined"
-                            />
-                            <button
-                                class="ds-icon-button ds-password-toggle"
-                                type="button"
-                                :aria-label="
-                                    showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
-                                "
-                                :aria-pressed="showPassword"
-                                :disabled="busy"
-                                @click="showPassword = !showPassword"
-                            >
-                                <EyeOff
-                                    v-if="showPassword"
-                                    class="ds-icon"
-                                    aria-hidden="true"
-                                /><Eye v-else class="ds-icon" aria-hidden="true" />
-                            </button>
-                        </div>
-                    </div>
-                    <p v-if="error" id="portal-login-error" role="alert" class="ds-form-error">
+                    <PasswordField
+                        id="login-password"
+                        v-model="password"
+                        label="Kata sandi"
+                        autocomplete="current-password"
+                        :disabled="busy"
+                        :error="passwordError"
+                    />
+                    <p v-if="error" id="login-error" role="alert" class="ds-form-error">
                         {{ error }}
                     </p>
-                    <DesignSystemButton class="ds-full-width" type="submit" :busy="busy"
-                        >{{ busy ? 'Memproses…' : 'Masuk'
-                        }}<ArrowRight v-if="!busy" class="ds-icon" aria-hidden="true"
-                    /></DesignSystemButton>
-                    <details class="portal-demo-details">
-                        <summary>Kontrol simulasi</summary>
-                        <div class="portal-stack">
-                            <Label for="demo-account" class="ds-label">Pilih akun contoh</Label
-                            ><select
-                                id="demo-account"
-                                v-model="demoAccount"
-                                class="portal-select"
-                                :disabled="busy"
-                            >
-                                <option v-for="a in prototypeAccounts" :key="a.id" :value="a.login">
-                                    {{ a.login }} · {{ a.name }}
-                                </option>
-                            </select>
-                            <DesignSystemButton tone="secondary" :disabled="busy" @click="fillDemo"
-                                >Gunakan akun ini</DesignSystemButton
-                            >
-                            <p class="ds-section-note">Kata sandi: drivehub.</p>
-                        </div>
-                    </details>
+                    <DesignSystemButton class="ds-full-width" type="submit" :busy="busy">
+                        {{ busy ? 'Memproses…' : 'Masuk'
+                        }}<ArrowRight v-if="!busy" class="ds-icon" aria-hidden="true" />
+                    </DesignSystemButton>
                 </form>
             </div>
-            <footer class="ds-login-footer">
-                <span>PT AST Indonesia</span>
-            </footer>
         </main>
     </div>
 </template>

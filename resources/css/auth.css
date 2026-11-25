@@ -1,0 +1,175 @@
+.ds-preview.drivehub-login .ds-login {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: var(--ds-navy);
+    color: var(--ds-surface);
+}
+.drivehub-login .login-photo {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: 420px;
+    pointer-events: none;
+    background-image:
+        linear-gradient(to bottom, rgb(24 49 83 / 38%), var(--ds-navy)),
+        url('./login-driver-photo.jpg');
+    background-size: cover;
+    background-position:
+        center,
+        58% center;
+}
+.ds-preview.drivehub-login .login-masthead {
+    position: relative;
+    padding: max(100px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) 44px
+        max(28px, env(safe-area-inset-left));
+}
+.drivehub-login .login-brand {
+    color: var(--ds-surface);
+    --muted-foreground: var(--ds-on-navy-muted);
+}
+.drivehub-login .login-brand > svg {
+    width: 120px;
+    height: 120px;
+}
+.drivehub-login .login-brand > div > span:first-child {
+    font-size: 40px;
+    font-weight: 600;
+    line-height: 1.15;
+}
+.drivehub-login .login-brand > div > span:last-child {
+    font-size: 14px;
+    line-height: 1.5;
+    letter-spacing: 0.04em;
+}
+.ds-preview.drivehub-login .login-body {
+    justify-content: flex-start;
+    padding: 0 max(28px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom))
+        max(28px, env(safe-area-inset-left));
+}
+.ds-preview.drivehub-login .ds-label {
+    color: var(--ds-surface);
+}
+.ds-preview.drivehub-login .ds-section-note {
+    color: var(--ds-on-navy-muted);
+}
+.ds-preview.drivehub-login .ds-form-error {
+    color: color-mix(in srgb, var(--ds-coral) 30%, white);
+}
+.ds-preview.drivehub-login .ds-login-form > .ds-button {
+    margin-top: 12px;
+    background: var(--ds-navy);
+    border: 1px solid var(--ds-on-navy-muted);
+    color: var(--ds-surface);
+}
+.ds-preview.drivehub-login .ds-login-form > .ds-button:active:not(:disabled) {
+    background: var(--ds-coral);
+    border-color: var(--ds-coral);
+}
+@media (max-height: 700px) {
+    .ds-preview.drivehub-login .login-masthead {
+        padding-top: max(48px, env(safe-area-inset-top));
+        padding-bottom: 32px;
+    }
+    .drivehub-login .login-brand > svg {
+        width: 96px;
+        height: 96px;
+    }
+    .drivehub-login .login-brand > div > span:first-child {
+        font-size: 36px;
+    }
+}
+
+.auth-loading {
+    display: grid;
+    align-content: start;
+    gap: 24px;
+}
+.auth-loading-field {
+    height: 52px;
+    border-radius: 12px;
+}
+.auth-identity {
+    padding-block: 4px 12px;
+}
+.auth-details {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+}
+.auth-details > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+}
+.auth-details dt {
+    color: var(--ds-muted);
+    font-size: 14px;
+}
+.auth-details dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+    font-size: 16px;
+}
+.auth-identity h2 {
+    overflow-wrap: anywhere;
+}
+.auth-password-panel {
+    background: var(--ds-surface);
+    border: 1px solid var(--ds-divider);
+    border-radius: 16px;
+    padding: 0 20px;
+}
+.auth-password-panel > summary {
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 600;
+    list-style: none;
+}
+.auth-password-panel > summary svg {
+    margin-left: auto;
+    transition: transform 160ms ease-out;
+}
+.auth-password-panel[open] > summary svg {
+    transform: rotate(180deg);
+}
+.auth-password-panel > summary:focus-visible {
+    outline: 3px solid var(--ds-coral);
+    outline-offset: 4px;
+}
+.auth-password-panel > summary::-webkit-details-marker {
+    display: none;
+}
+.auth-password-panel > form {
+    padding-block: 4px 20px;
+}
+.auth-success {
+    color: var(--ds-success);
+    font-size: 14px;
+}
+.ds-preview .auth-inverse-link {
+    color: var(--ds-surface);
+}
+.auth-account {
+    gap: 24px;
+}
+.auth-without-nav .portal-content {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+@media (prefers-reduced-motion: reduce) {
+    .auth-password-panel > summary svg {
+        transition: none;
+    }
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+    .auth-desktop-root .auth-desktop-shell {
+        width: 100%;
+        max-width: 680px;
+    }
+    .auth-desktop-root .portal-content {
+        padding: 28px 32px 40px;
+    }
+}

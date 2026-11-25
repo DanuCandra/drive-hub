@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PortalSimulationControls from '@/components/app/PortalSimulationControls.vue';
+import PortalSelect from '@/components/app/PortalSelect.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, ArrowRight, CarFront, CalendarDays, CloudOff, LogOut } from '@lucide/vue';
@@ -56,6 +58,9 @@ const phase = ref<'departure' | 'return'>('departure');
 const simulationAt = ref('');
 const returnAllowed = computed(() => !!selected.value && canChooseReturn(selected.value));
 const returnEditing = ref(false);
+const returnFormOpen = computed(
+    () => phase.value === 'return' && !event.value && (!returnUser.value || returnEditing.value),
+);
 const noteDrafts = ref({ departure: '', return: '' });
 const noteDraft = computed({
     get: () => noteDrafts.value[phase.value],
@@ -170,8 +175,7 @@ async function switchAccount(): Promise<void> {
             role="alert"
         >
             <CloudOff class="ds-state-icon" aria-hidden="true" />
-            <h2>Data belum dapat dimuat</h2>
-            <p>{{ store.error }}</p>
+            <h2>Gagal memuat data</h2>
             <DesignSystemButton tone="secondary" @click="store.load">Coba lagi</DesignSystemButton>
         </section>
 
@@ -219,18 +223,31 @@ async function switchAccount(): Promise<void> {
                                             : current.returnSelections.at(-1)?.userId,
                                     )
                                 }}</span>
-                                <small>{{
-                                    formatPrototypeTime(
-                                        current.confirmations.find(
+                            </span>
+                            <span class="driver-phase-end">
+                                <small
+                                    v-if="
+                                        current.confirmations.some(
                                             (e) =>
                                                 e.type ===
                                                 (item === 'departure' ? 'BOARDED' : 'DROPPED_OFF'),
-                                        )?.confirmedAt ?? null,
-                                        current.serviceDate,
-                                    )
-                                }}</small></span
-                            >
-                            <ArrowRight class="ds-icon" aria-hidden="true" />
+                                        )
+                                    "
+                                    >{{
+                                        formatPrototypeTime(
+                                            current.confirmations.find(
+                                                (e) =>
+                                                    e.type ===
+                                                    (item === 'departure'
+                                                        ? 'BOARDED'
+                                                        : 'DROPPED_OFF'),
+                                            )?.confirmedAt ?? null,
+                                            current.serviceDate,
+                                        )
+                                    }}</small
+                                >
+                                <ArrowRight class="ds-icon" aria-hidden="true" />
+                            </span>
                         </button>
                         <div class="driver-work-time">
                             <h3>Waktu Kerja</h3>
@@ -271,19 +288,11 @@ async function switchAccount(): Promise<void> {
                         </div>
                     </section>
                     <DesignSystemButton
-                        @click="
-                            current.calculated.durationMinutes !== null
-                                ? openHistory(current.id)
-                                : openService(current.calculated.startAt ? 'return' : 'departure')
-                        "
-                        >{{
-                            current.calculated.durationMinutes !== null
-                                ? 'Lihat detail sesi'
-                                : current.calculated.startAt && !current.returnSelections.length
-                                  ? 'Pilih layanan pulang'
-                                  : 'Lihat layanan'
-                        }}<ArrowRight class="ds-icon" aria-hidden="true"
-                    /></DesignSystemButton>
+                        v-if="current.calculated.durationMinutes !== null"
+                        @click="openHistory(current.id)"
+                    >
+                        Detail layanan<ArrowRight class="ds-icon" aria-hidden="true" />
+                    </DesignSystemButton>
                 </template>
                 <template v-else>
                     <p class="ds-section-note">Pilih layanan untuk absensi masuk.</p>
@@ -311,20 +320,24 @@ async function switchAccount(): Promise<void> {
                 <div class="driver-filter-grid">
                     <div class="ds-field">
                         <label class="ds-label" for="history-month">Bulan</label
-                        ><select id="history-month" v-model="month" class="portal-select">
+                        ><PortalSelect id="history-month" v-model="month" class="portal-select">
                             <option value="all">Semua bulan</option>
                             <option v-for="item in months" :key="item" :value="item">
                                 {{ item }}
                             </option>
-                        </select>
+                        </PortalSelect>
                     </div>
                     <div class="ds-field">
                         <label class="ds-label" for="history-status">Status</label
-                        ><select id="history-status" v-model="historyStatus" class="portal-select">
+                        ><PortalSelect
+                            id="history-status"
+                            v-model="historyStatus"
+                            class="portal-select"
+                        >
                             <option value="all">Semua status</option>
                             <option value="complete">Selesai</option>
                             <option value="incomplete">Belum lengkap</option>
-                        </select>
+                        </PortalSelect>
                     </div>
                 </div>
                 <p class="ds-section-note" role="status">{{ history.length }} sesi</p>
@@ -339,7 +352,7 @@ async function switchAccount(): Promise<void> {
                                 : openService()
                         "
                         >{{
-                            sessions.length ? 'Hapus filter' : 'Pilih layanan'
+                            sessions.length ? 'Reset filter' : 'Pilih layanan'
                         }}</DesignSystemButton
                     >
                 </section>
@@ -353,22 +366,29 @@ async function switchAccount(): Promise<void> {
                     <span
                         ><strong>{{ item.serviceDate }} · {{ item.origin }}</strong
                         ><span
-                            >{{ name(item.userId) }} →
-                            {{ name(item.returnSelections.at(-1)?.userId) }}</span
+                            >{{ name(item.userId)
+                            }}<template v-if="item.returnSelections.length">
+                                → {{ name(item.returnSelections.at(-1)?.userId) }}</template
+                            ></span
                         ><span
-                            >{{ driverSessionStatus(item) }} ·
-                            {{
-                                formatPrototypeDuration(recognizedTimes(item).durationMinutes)
-                            }}</span
+                            >{{ driverSessionStatus(item)
+                            }}<template v-if="recognizedTimes(item).durationMinutes !== null">
+                                ·
+                                {{
+                                    formatPrototypeDuration(recognizedTimes(item).durationMinutes)
+                                }}</template
+                            ></span
                         ></span
                     ><ArrowRight class="ds-icon" aria-hidden="true" />
                 </button>
             </template>
 
             <template v-else-if="section === 'history-detail'">
-                <DesignSystemButton tone="quiet" @click="router.push('/driver/history')"
-                    ><ArrowLeft class="ds-icon" aria-hidden="true" />Kembali ke
-                    riwayat</DesignSystemButton
+                <DesignSystemButton
+                    tone="quiet"
+                    aria-label="Kembali ke riwayat"
+                    @click="router.push('/driver/history')"
+                    ><ArrowLeft class="ds-icon" aria-hidden="true" />Kembali</DesignSystemButton
                 >
                 <DriverSessionDetails v-if="selected" :session="selected" />
                 <section v-else class="ds-data-state"><h2>Sesi tidak ditemukan</h2></section>
@@ -382,7 +402,7 @@ async function switchAccount(): Promise<void> {
                     >
                 </section>
                 <template v-else-if="!selected">
-                    <h2>Pilih layanan berangkat</h2>
+                    <h2>Berangkat</h2>
                     <p class="ds-section-note">{{ store.today }}</p>
                     <DriverServiceForm @saved="saved" />
                 </template>
@@ -391,7 +411,6 @@ async function switchAccount(): Promise<void> {
                         <p class="ds-section-note">
                             {{ selected.serviceDate }} · {{ vehicle(selected)?.plate }}
                         </p>
-                        <span class="portal-origin">{{ selected.origin }}</span>
                     </div>
                     <div class="driver-phase-switch" aria-label="Fase layanan">
                         <button
@@ -409,67 +428,80 @@ async function switchAccount(): Promise<void> {
                         class="portal-stack driver-work-panel"
                         :aria-label="phase === 'departure' ? 'Layanan berangkat' : 'Layanan pulang'"
                     >
-                        <h2>
-                            {{ name(phase === 'departure' ? selected.userId : returnUser?.userId) }}
-                        </h2>
-                        <DesignSystemBadge :tone="event ? 'success' : 'pending'">{{
-                            event
-                                ? phase === 'departure'
-                                    ? 'User sudah naik'
-                                    : 'User sudah turun'
-                                : phase === 'return' && !returnUser
-                                  ? 'Pilih User pulang'
-                                  : phase === 'departure'
-                                    ? 'Menunggu User naik'
-                                    : 'Menunggu User turun'
-                        }}</DesignSystemBadge>
-                        <dl class="portal-recognized">
-                            <template v-if="phase === 'departure'"
-                                ><div>
-                                    <dt>Jadwal jemput</dt>
+                        <template v-if="!returnFormOpen">
+                            <h2>
+                                {{
+                                    name(
+                                        phase === 'departure'
+                                            ? selected.userId
+                                            : returnUser?.userId,
+                                    )
+                                }}
+                            </h2>
+                            <DesignSystemBadge v-if="!event" tone="pending">{{
+                                phase === 'departure' ? 'Menunggu User naik' : 'Menunggu User turun'
+                            }}</DesignSystemBadge>
+                            <dl class="portal-recognized">
+                                <div v-if="phase === 'return' && returnUser">
+                                    <dt>Tujuan akhir</dt>
+                                    <dd>{{ returnUser.destination ?? selected.origin }}</dd>
+                                </div>
+                                <template v-if="phase === 'departure'"
+                                    ><div>
+                                        <dt>Jadwal jemput</dt>
+                                        <dd>
+                                            {{
+                                                formatPrototypeTime(
+                                                    selected.standard.pickupAt,
+                                                    selected.serviceDate,
+                                                )
+                                            }}
+                                            WIB
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt>Berangkat dari {{ selected.origin }}</dt>
+                                        <dd>
+                                            {{
+                                                formatPrototypeTime(
+                                                    plannedDepartureAt(
+                                                        selected.origin,
+                                                        selected.standard,
+                                                    ),
+                                                    selected.serviceDate,
+                                                )
+                                            }}
+                                            WIB
+                                        </dd>
+                                    </div></template
+                                >
+                                <div v-if="event">
+                                    <dt>
+                                        {{ phase === 'departure' ? 'User naik' : 'User turun' }}
+                                    </dt>
                                     <dd>
                                         {{
                                             formatPrototypeTime(
-                                                selected.standard.pickupAt,
+                                                event.confirmedAt,
                                                 selected.serviceDate,
                                             )
                                         }}
-                                        WIB
                                     </dd>
                                 </div>
-                                <div>
-                                    <dt>Berangkat dari {{ selected.origin }}</dt>
-                                    <dd>
-                                        {{
-                                            formatPrototypeTime(
-                                                plannedDepartureAt(
-                                                    selected.origin,
-                                                    selected.standard,
-                                                ),
-                                                selected.serviceDate,
-                                            )
-                                        }}
-                                        WIB
-                                    </dd>
-                                </div></template
-                            >
-                            <div v-if="event">
-                                <dt>{{ phase === 'departure' ? 'User naik' : 'User turun' }}</dt>
-                                <dd>
-                                    {{
-                                        formatPrototypeTime(event.confirmedAt, selected.serviceDate)
-                                    }}
-                                </dd>
-                            </div>
-                            <div
-                                v-if="phase === 'return' && returnUser && selected.origin === 'AST'"
-                            >
-                                <dt>Standar kembali AST</dt>
-                                <dd>{{ returnUser.standard.returnMinutes }} menit</dd>
-                            </div>
-                        </dl>
+                                <div
+                                    v-if="
+                                        phase === 'return' &&
+                                        returnUser &&
+                                        (returnUser.destination ?? selected.origin) === 'AST'
+                                    "
+                                >
+                                    <dt>Standar kembali AST</dt>
+                                    <dd>{{ returnUser.standard.returnMinutes }} menit</dd>
+                                </div>
+                            </dl>
+                        </template>
                         <DriverServiceForm
-                            v-if="phase === 'return' && !event && (!returnUser || returnEditing)"
+                            v-if="returnFormOpen"
                             :session="selected"
                             @saved="saved"
                         />
@@ -478,15 +510,11 @@ async function switchAccount(): Promise<void> {
                             tone="secondary"
                             :disabled="store.busy"
                             @click="returnEditing = !returnEditing"
-                            >{{
-                                returnEditing ? 'Batal mengganti' : 'Ganti User pulang'
-                            }}</DesignSystemButton
+                            >{{ returnEditing ? 'Batal' : 'Ubah layanan' }}</DesignSystemButton
                         >
                     </section>
                     <details :key="`${selected.id}-${phase}`" class="portal-demo-details">
-                        <summary>
-                            Catatan {{ phase === 'departure' ? 'berangkat' : 'pulang' }} (opsional)
-                        </summary>
+                        <summary>Catatan (opsional)</summary>
                         <form
                             class="portal-stack"
                             @submit.prevent="
@@ -496,7 +524,7 @@ async function switchAccount(): Promise<void> {
                                 }, 'Catatan tersimpan.')
                             "
                         >
-                            <label for="driver-note" class="ds-label"
+                            <label for="driver-note" class="ds-sr-only"
                                 >Catatan {{ phase === 'departure' ? 'berangkat' : 'pulang' }}</label
                             ><textarea
                                 id="driver-note"
@@ -513,56 +541,9 @@ async function switchAccount(): Promise<void> {
                             >
                         </form>
                     </details>
-                    <details class="portal-demo-details">
-                        <summary>Kontrol simulasi</summary>
-                        <div class="portal-stack">
-                            <p>
-                                {{ selected.origin }} -
-                                {{
-                                    name(
-                                        phase === 'departure'
-                                            ? selected.userId
-                                            : returnUser?.userId,
-                                    )
-                                }}
-                            </p>
-                            <label for="driver-simulation-time" class="ds-label"
-                                >Waktu konfirmasi (WIB)</label
-                            >
-                            <input
-                                id="driver-simulation-time"
-                                v-model="simulationAt"
-                                type="datetime-local"
-                                class="portal-select"
-                                :disabled="store.busy || !!event"
-                            />
-                            <DesignSystemButton
-                                :busy="store.busy"
-                                :disabled="
-                                    !!event ||
-                                    (phase === 'return' && (!returnAllowed || !returnUser))
-                                "
-                                @click="
-                                    perform(
-                                        () =>
-                                            store.simulateConfirmation(
-                                                selected!.id,
-                                                phase === 'departure' ? 'BOARDED' : 'DROPPED_OFF',
-                                                simulationAt,
-                                            ),
-                                        'Konfirmasi tersimpan.',
-                                    )
-                                "
-                                >{{
-                                    phase === 'departure'
-                                        ? 'Simulasikan User naik'
-                                        : 'Simulasikan User turun'
-                                }}</DesignSystemButton
-                            >
-                        </div>
-                    </details>
+
                     <DesignSystemButton tone="secondary" @click="openHistory(selected.id)"
-                        >Detail sesi<ArrowRight class="ds-icon" aria-hidden="true"
+                        >Detail layanan<ArrowRight class="ds-icon" aria-hidden="true"
                     /></DesignSystemButton>
                 </template>
             </template>
@@ -586,6 +567,10 @@ async function switchAccount(): Promise<void> {
                                 <dt>User</dt>
                                 <dd>{{ name(defaults.userId) }}</dd>
                             </div>
+                            <div>
+                                <dt>Tujuan pulang</dt>
+                                <dd>{{ defaults.returnDestination }}</dd>
+                            </div>
                         </dl>
                     </div>
                 </section>
@@ -599,30 +584,76 @@ async function switchAccount(): Promise<void> {
                     "
                     ><LogOut class="ds-icon" aria-hidden="true" />Keluar</DesignSystemButton
                 >
-                <details class="portal-demo-details">
-                    <summary>Kontrol simulasi</summary>
-                    <div class="portal-stack">
-                        <label for="driver-switch" class="ds-label">Akun</label
-                        ><select
-                            id="driver-switch"
-                            v-model="chosenAccount"
-                            class="portal-select"
-                            :disabled="store.busy || switching"
-                        >
-                            <option
-                                v-for="account in prototypeAccounts"
-                                :key="account.id"
-                                :value="account.login"
-                            >
-                                {{ account.login }} · {{ account.name }}
-                            </option></select
-                        ><DesignSystemButton :busy="store.busy || switching" @click="switchAccount"
-                            >Gunakan akun</DesignSystemButton
-                        >
-                    </div>
-                </details>
             </template>
         </div>
+        <PortalSimulationControls :key="route.fullPath">
+            <template v-if="section === 'service' && selected">
+                <div class="portal-stack">
+                    <p>
+                        {{
+                            phase === 'departure'
+                                ? selected.origin
+                                : (returnUser?.destination ?? defaults.returnDestination)
+                        }}
+                        -
+                        {{ name(phase === 'departure' ? selected.userId : returnUser?.userId) }}
+                    </p>
+                    <label for="driver-simulation-time" class="ds-label"
+                        >Waktu konfirmasi (WIB)</label
+                    >
+                    <input
+                        id="driver-simulation-time"
+                        v-model="simulationAt"
+                        type="datetime-local"
+                        class="portal-select"
+                        :disabled="store.busy || !!event"
+                    />
+                    <DesignSystemButton
+                        :busy="store.busy"
+                        :disabled="
+                            !!event || (phase === 'return' && (!returnAllowed || !returnUser))
+                        "
+                        @click="
+                            perform(
+                                () =>
+                                    store.simulateConfirmation(
+                                        selected!.id,
+                                        phase === 'departure' ? 'BOARDED' : 'DROPPED_OFF',
+                                        simulationAt,
+                                    ),
+                                'Konfirmasi tersimpan.',
+                            )
+                        "
+                        >{{
+                            phase === 'departure'
+                                ? 'Simulasikan User naik'
+                                : 'Simulasikan User turun'
+                        }}</DesignSystemButton
+                    >
+                </div>
+            </template>
+            <template v-if="section === 'account'">
+                <div class="portal-stack">
+                    <label for="driver-switch" class="ds-label">Akun</label
+                    ><PortalSelect
+                        id="driver-switch"
+                        v-model="chosenAccount"
+                        class="portal-select"
+                        :disabled="store.busy || switching"
+                    >
+                        <option
+                            v-for="account in prototypeAccounts"
+                            :key="account.id"
+                            :value="account.login"
+                        >
+                            {{ account.login }} · {{ account.name }}
+                        </option></PortalSelect
+                    ><DesignSystemButton :busy="store.busy || switching" @click="switchAccount"
+                        >Gunakan akun</DesignSystemButton
+                    >
+                </div>
+            </template>
+        </PortalSimulationControls>
         <p v-if="error" id="driver-error" role="alert" tabindex="-1" class="ds-form-error">
             {{ error }}
         </p>

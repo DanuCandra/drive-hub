@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
-import { House, Car, History, UserRound, ClipboardCheck } from '@lucide/vue';
+import { House, Car, History, UserRound, ClipboardCheck, CalendarDays } from '@lucide/vue';
 import AppBrand from '@/components/app/AppBrand.vue';
 import DesignSystemButton from '@/components/app/DesignSystemButton.vue';
 import { usePrototypeStore } from '@/stores/prototype';
@@ -12,12 +12,13 @@ const store = usePrototypeStore();
 const route = useRoute();
 const home = computed(() => roleHome(store.account?.role ?? 'driver'));
 const isReviewer = computed(() => ['ga', 'it'].includes(store.account?.role ?? ''));
+const isUser = computed(() => store.account?.role === 'user');
 const tabs = computed(() => [
     { label: 'Beranda', path: home.value, icon: House },
     {
-        label: isReviewer.value ? 'Review' : 'Layanan',
-        path: `${home.value}/service`,
-        icon: isReviewer.value ? ClipboardCheck : Car,
+        label: isReviewer.value ? 'Review' : isUser.value ? 'Permintaan' : 'Layanan',
+        path: `${home.value}/${isUser.value ? 'requests' : 'service'}`,
+        icon: isReviewer.value ? ClipboardCheck : isUser.value ? CalendarDays : Car,
     },
     { label: 'Riwayat', path: `${home.value}/history`, icon: History },
     { label: 'Akun', path: `${home.value}/account`, icon: UserRound },
@@ -47,7 +48,7 @@ onUnmounted(() => window.removeEventListener('storage', sync));
     <div class="ds-preview portal-root">
         <a class="skip-link" href="#main-content">Lewati ke konten</a>
         <div class="ds-phone ds-home">
-            <header class="ds-app-header ds-home-header">
+            <header class="ds-app-header portal-header">
                 <div class="ds-app-topbar">
                     <AppBrand class="ds-brand ds-brand--inverse" compact /><RouterLink
                         :to="`${home}/account`"
@@ -56,17 +57,17 @@ onUnmounted(() => window.removeEventListener('storage', sync));
                         ><UserRound class="ds-icon" aria-hidden="true"
                     /></RouterLink>
                 </div>
-                <h1>{{ route.meta.title }}</h1>
-                <div class="ds-header-meta">
-                    <span>{{ store.account?.name }}</span><span class="ds-demo-label">{{
-                        store.account?.role.toUpperCase()
-                    }}</span>
-                </div>
             </header>
             <main id="main-content" tabindex="-1" class="ds-home-content portal-content">
+                <h1
+                    class="portal-page-title"
+                    :class="{ 'ds-sr-only': route.meta.section === 'home' }"
+                >
+                    {{ route.meta.title }}
+                </h1>
                 <RouterView />
                 <details
-                    v-if="route.meta.section !== 'account'"
+                    v-if="isReviewer && route.meta.section !== 'account'"
                     class="portal-demo-details portal-demo-tools"
                 >
                     <summary>Kontrol simulasi</summary>

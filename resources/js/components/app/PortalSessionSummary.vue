@@ -27,7 +27,7 @@ const driver = computed(() => prototypeAccounts.find((a) => a.id === props.sessi
         <p class="ds-vehicle-note">{{ vehicle?.name }}</p>
         <p class="portal-session-meta">{{ driver?.name }} · {{ session.serviceDate }}</p>
         <div class="ds-phase">
-            <h3>Berangkat · Absensi masuk</h3>
+            <h3>Berangkat</h3>
             <p class="portal-phase-user">{{ user?.name }}</p>
             <dl class="portal-recognized">
                 <div>
@@ -62,17 +62,21 @@ const driver = computed(() => prototypeAccounts.find((a) => a.id === props.sessi
                     </dd>
                 </div>
             </dl>
-            <p class="portal-automatic">
+            <p v-if="session.revisions.length" class="portal-automatic">
                 <span>Masuk otomatis</span
                 ><strong>{{ formatPrototypeTime(auto.startAt, session.serviceDate) }}</strong>
             </p>
             <DesignSystemBadge v-if="!auto.startAt">Menunggu konfirmasi User</DesignSystemBadge>
         </div>
         <div class="ds-phase">
-            <h3>Pulang · Absensi pulang</h3>
+            <h3>Pulang</h3>
             <p class="portal-phase-user">{{ returnUser?.name ?? 'Belum dipilih' }}</p>
             <template v-if="returnSelection">
                 <dl class="portal-recognized">
+                    <div>
+                        <dt>Tujuan akhir</dt>
+                        <dd>{{ returnSelection.destination ?? session.origin }}</dd>
+                    </div>
                     <div>
                         <dt>User turun</dt>
                         <dd>
@@ -85,12 +89,12 @@ const driver = computed(() => prototypeAccounts.find((a) => a.id === props.sessi
                             }}
                         </dd>
                     </div>
-                    <div v-if="session.origin === 'AST'">
+                    <div v-if="(returnSelection.destination ?? session.origin) === 'AST'">
                         <dt>Standar kembali AST</dt>
                         <dd>{{ returnSelection.standard.returnMinutes }} menit</dd>
                     </div>
                 </dl>
-                <p class="portal-automatic">
+                <p v-if="session.revisions.length" class="portal-automatic">
                     <span>Pulang otomatis</span
                     ><strong>{{ formatPrototypeTime(auto.endAt, session.serviceDate) }}</strong>
                 </p>

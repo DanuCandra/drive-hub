@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PortalSelect from '@/components/app/PortalSelect.vue';
 import { computed, ref, watch } from 'vue';
 import DesignSystemButton from './DesignSystemButton.vue';
 import {
@@ -19,6 +20,9 @@ const defaults = prototypeDriverDefaults[store.account!.id]!;
 const userId = ref(props.session?.returnSelections.at(-1)?.userId ?? defaults.userId);
 const vehicleId = ref(defaults.vehicleId);
 const origin = ref<Origin>('AST');
+const returnDestination = ref<Origin>(
+    props.session?.returnSelections.at(-1)?.destination ?? defaults.returnDestination,
+);
 const error = ref('');
 const standard = computed(() => prototypeStandards.find((item) => item.userId === userId.value)!);
 const departure = computed(() =>
@@ -31,13 +35,16 @@ watch(
     () => props.session?.returnSelections.length,
     () => {
         userId.value = props.session?.returnSelections.at(-1)?.userId ?? defaults.userId;
+        returnDestination.value =
+            props.session?.returnSelections.at(-1)?.destination ?? defaults.returnDestination;
     },
 );
 async function save(): Promise<void> {
     if (store.busy) return;
     error.value = '';
     try {
-        if (props.session) await store.selectReturn(props.session.id, userId.value);
+        if (props.session)
+            await store.selectReturn(props.session.id, userId.value, returnDestination.value);
         else
             await store.create({
                 userId: userId.value,
@@ -56,7 +63,7 @@ async function save(): Promise<void> {
         <template v-if="!session">
             <div class="ds-field">
                 <label for="driver-origin" class="ds-label">Asal operasional</label>
-                <select
+                <PortalSelect
                     id="driver-origin"
                     v-model="origin"
                     class="portal-select"
@@ -64,11 +71,11 @@ async function save(): Promise<void> {
                 >
                     <option>AST</option>
                     <option>MESS</option>
-                </select>
+                </PortalSelect>
             </div>
             <div class="ds-field">
                 <label for="driver-vehicle" class="ds-label">Kendaraan</label>
-                <select
+                <PortalSelect
                     id="driver-vehicle"
                     v-model="vehicleId"
                     class="portal-select"
@@ -81,14 +88,19 @@ async function save(): Promise<void> {
                     >
                         {{ vehicle.plate }} · {{ vehicle.name }}
                     </option>
-                </select>
+                </PortalSelect>
             </div>
         </template>
         <div class="ds-field">
             <label for="driver-user" class="ds-label"
                 >User {{ session ? 'pulang' : 'berangkat' }}</label
             >
-            <select id="driver-user" v-model="userId" class="portal-select" :disabled="store.busy">
+            <PortalSelect
+                id="driver-user"
+                v-model="userId"
+                class="portal-select"
+                :disabled="store.busy"
+            >
                 <option
                     v-for="person in prototypeAccounts.filter((a) => a.role === 'user')"
                     :key="person.id"
@@ -96,9 +108,21 @@ async function save(): Promise<void> {
                 >
                     {{ person.name }}
                 </option>
-            </select>
+            </PortalSelect>
         </div>
-        <dl class="portal-recognized driver-plan">
+        <div v-if="session" class="ds-field">
+            <label for="driver-return-destination" class="ds-label">Tujuan kendaraan</label
+            ><PortalSelect
+                id="driver-return-destination"
+                v-model="returnDestination"
+                class="portal-select"
+                :disabled="store.busy"
+            >
+                <option value="AST">Kembali ke AST</option>
+                <option value="MESS">Ke MESS</option>
+            </PortalSelect>
+        </div>
+        <dl v-if="!session || returnDestination === 'AST'" class="portal-recognized driver-plan">
             <template v-if="!session">
                 <div>
                     <dt>Jadwal jemput</dt>
@@ -109,7 +133,7 @@ async function save(): Promise<void> {
                     <dd>{{ formatPrototypeTime(departure, store.today) }} WIB</dd>
                 </div>
             </template>
-            <div v-else-if="session.origin === 'AST'">
+            <div v-else-if="returnDestination === 'AST'">
                 <dt>Standar kembali AST</dt>
                 <dd>{{ standard.returnMinutes }} menit</dd>
             </div>
@@ -118,8 +142,12 @@ async function save(): Promise<void> {
         <DesignSystemButton
             type="submit"
             :busy="store.busy"
-            :disabled="!!session && session.returnSelections.at(-1)?.userId === userId"
-            >Simpan layanan {{ session ? 'pulang' : 'berangkat' }}</DesignSystemButton
+            :disabled="
+                !!session &&
+                session.returnSelections.at(-1)?.userId === userId &&
+                session.returnSelections.at(-1)?.destination === returnDestination
+            "
+            >Drive In</DesignSystemButton
         >
     </form>
 </template>

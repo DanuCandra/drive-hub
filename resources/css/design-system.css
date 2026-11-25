@@ -408,35 +408,16 @@
         background-color var(--ds-duration) var(--ds-ease),
         color var(--ds-duration) var(--ds-ease);
 }
-.ds-preview .ds-button--primary[data-slot='button'] {
-    background: var(--ds-coral);
+/* Shared action colors: navy at rest, coral only while pressed. */
+.ds-preview .ds-button[data-slot='button'],
+.ds-preview .ds-button[data-slot='button']:hover:not(:disabled) {
+    background: var(--ds-navy);
+    border-color: transparent;
     color: var(--ds-surface);
 }
-.ds-preview .ds-button--primary[data-slot='button']:hover:not(:disabled) {
-    background: var(--ds-coral-hover);
-}
-.ds-preview .ds-button--primary[data-slot='button']:active:not(:disabled) {
-    background: var(--ds-coral-pressed);
+.ds-preview .ds-button[data-slot='button']:active:not(:disabled) {
+    background: var(--ds-coral);
     transform: none;
-}
-.ds-preview .ds-button--secondary[data-slot='button'] {
-    border-color: var(--ds-control-border);
-    color: var(--ds-navy);
-    background: var(--ds-surface);
-}
-.ds-preview .ds-button--secondary[data-slot='button']:hover:not(:disabled) {
-    background: var(--ds-navy-soft);
-}
-.ds-preview .ds-button--quiet[data-slot='button'] {
-    color: var(--ds-navy);
-    background: transparent;
-}
-.ds-preview .ds-button--quiet[data-slot='button']:hover:not(:disabled) {
-    background: var(--ds-navy-soft);
-}
-.ds-preview .ds-button--danger[data-slot='button'] {
-    color: var(--ds-error);
-    background: var(--ds-error-bg);
 }
 .ds-preview .ds-button[data-slot='button']:disabled {
     color: var(--ds-pending);
@@ -446,7 +427,7 @@
 }
 .ds-preview .ds-button[data-slot='button'][aria-busy='true'] {
     color: var(--ds-surface);
-    background: var(--ds-coral);
+    background: var(--ds-navy);
 }
 .ds-preview .ds-button[data-slot='button']:active {
     transform: none;

@@ -8,20 +8,21 @@ use Tests\TestCase;
 class DriverPortalShellTest extends TestCase
 {
     #[DataProvider('frontendPaths')]
-    public function test_frontend_entry_points_work_without_a_database(string $path): void
+    public function test_entry_points_do_not_expose_protected_portals_to_guests(string $path): void
     {
         $this->withoutVite();
-        $this->withoutExceptionHandling();
         config([
-            'session.driver' => 'database',
+            'session.driver' => 'array',
             'database.default' => 'sqlite',
             'database.connections.sqlite.database' => database_path('__prototype_without_database__/missing.sqlite'),
         ]);
 
-        $this->get($path)
-            ->assertOk()
-            ->assertViewIs('app')
-            ->assertSee('<div id="app"></div>', false);
+        $response = $this->get($path);
+        if ($path === '/login') {
+            $response->assertOk()->assertViewIs('app')->assertSee('<div id="app"></div>', false);
+        } else {
+            $response->assertRedirect('/login');
+        }
     }
 
     /** @return array<string, array{string}> */

@@ -1,4 +1,4 @@
-import type { PrototypeAccount } from '../types/prototype';
+import type { Origin, PrototypeAccount } from '../types/prototype';
 
 export const prototypeAccounts: PrototypeAccount[] = [
     { id: 'driver-budi', login: 'DRV001', name: 'Budi Santoso', role: 'driver' },
@@ -12,9 +12,12 @@ export const prototypeVehicles = [
     { id: 'avanza', name: 'Toyota Avanza', plate: 'H 9071 AS', defaultDriverId: 'driver-budi' },
     { id: 'innova', name: 'Toyota Innova', plate: 'H 9082 AS', defaultDriverId: 'driver-dedi' },
 ];
-export const prototypeDriverDefaults: Record<string, { userId: string; vehicleId: string }> = {
-    'driver-budi': { userId: 'user-agus', vehicleId: 'avanza' },
-    'driver-dedi': { userId: 'user-omura', vehicleId: 'innova' },
+export const prototypeDriverDefaults: Record<
+    string,
+    { userId: string; vehicleId: string; returnDestination: Origin }
+> = {
+    'driver-budi': { userId: 'user-agus', vehicleId: 'avanza', returnDestination: 'AST' },
+    'driver-dedi': { userId: 'user-omura', vehicleId: 'innova', returnDestination: 'MESS' },
 };
 export const prototypeStandards = [
     {

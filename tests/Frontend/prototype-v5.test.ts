@@ -490,3 +490,103 @@ test('impossible calendar dates are rejected', () => {
         /tidak valid/,
     );
 });
+
+for (const origin of ['AST', 'MESS'] as const) {
+    for (const destination of ['AST', 'MESS'] as const) {
+        test(`${origin} departure and ${destination} return use independent attendance rules`, () => {
+            const morning = confirmService(session(origin), user, 'BOARDED', at('05:55'), 'board');
+            const selected = selectReturnService(
+                morning,
+                driver,
+                'user-omura',
+                { ...standard(), returnMinutes: 35 },
+                at('17:00'),
+                destination,
+            );
+            const returned = confirmService(
+                selected,
+                prototypeAccounts[3]!,
+                'DROPPED_OFF',
+                at('18:30'),
+                'drop',
+            );
+            assert.equal(
+                returned.calculated.startAt,
+                origin === 'AST' ? '2026-11-18T22:25:00.000Z' : '2026-11-18T22:55:00.000Z',
+            );
+            assert.equal(
+                returned.calculated.endAt,
+                destination === 'AST' ? '2026-11-19T12:05:00.000Z' : '2026-11-19T11:30:00.000Z',
+            );
+            assert.deepEqual(
+                parsePrototypeData(JSON.stringify({ version: 5, sessions: [returned] }))
+                    .sessions[0],
+                returned,
+            );
+        });
+    }
+}
+
+test('changing only return destination preserves selection history and locks after drop', () => {
+    const first = selectReturnService(session(), driver, user.id, standard(), at('17:00'), 'AST');
+    const second = selectReturnService(first, driver, user.id, standard(), at('17:30'), 'MESS');
+    assert.deepEqual(
+        second.returnSelections.map((s) => s.destination),
+        ['AST', 'MESS'],
+    );
+    assert.equal(first.returnSelections.length, 1);
+    assert.equal(second.origin, 'AST');
+    const returned = confirmService(second, user, 'DROPPED_OFF', at('19:00'), 'drop');
+    assert.equal(returned.calculated.endAt, '2026-11-19T12:00:00.000Z');
+    assert.throws(
+        () => selectReturnService(returned, driver, user.id, standard(), at('20:00'), 'AST'),
+        /setelah konfirmasi/,
+    );
+});
+
+test('legacy return selections inherit their original origin without changing evidence or GA review', () => {
+    for (const origin of ['AST', 'MESS'] as const) {
+        const revised = reviseWorkTimes(
+            complete(origin),
+            ga,
+            checkedTimes(at('05:30'), at('20:00')),
+            'Bukti diterima',
+            at('21:00'),
+            'r',
+        );
+        const saved = reviewSession(revised, ga, 'verified', 'Diperiksa', at('22:00'));
+        const legacy = JSON.parse(JSON.stringify(saved));
+        delete legacy.returnSelections[0].destination;
+        const restored = parsePrototypeData(JSON.stringify({ version: 5, sessions: [legacy] }))
+            .sessions[0]!;
+        assert.equal(restored.returnSelections[0]!.destination, origin);
+        assert.deepEqual(restored, saved);
+    }
+});
+
+test('invalid return destinations and raw drop before boarding are rejected', () => {
+    assert.throws(
+        () =>
+            selectReturnService(
+                session(),
+                driver,
+                user.id,
+                standard(),
+                at('17:00'),
+                'HOTEL' as Origin,
+            ),
+        /belum valid/,
+    );
+    const malformed = JSON.parse(JSON.stringify(complete()));
+    malformed.returnSelections[0].destination = 'HOTEL';
+    assert.throws(
+        () => parsePrototypeData(JSON.stringify({ version: 5, sessions: [malformed] })),
+        /Tujuan pulang/,
+    );
+    const morning = confirmService(session(), user, 'BOARDED', at('06:00'), 'board');
+    const selected = selectReturnService(morning, driver, user.id, standard(), at('17:00'), 'MESS');
+    assert.throws(
+        () => confirmService(selected, user, 'DROPPED_OFF', at('05:50'), 'drop'),
+        /mendahului/,
+    );
+});

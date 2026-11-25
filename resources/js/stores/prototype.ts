@@ -1,7 +1,14 @@
 import { canChooseReturn } from '@/lib/driver-portal';
+import { presentationPreset } from '@/mocks/prototype-presets';
+import { confirmUserService } from '@/lib/user-portal';
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
-import { prototypeAccounts, prototypeStandards, prototypeVehicles } from '@/mocks/prototype';
+import {
+    prototypeAccounts,
+    prototypeDriverDefaults,
+    prototypeStandards,
+    prototypeVehicles,
+} from '@/mocks/prototype';
 import {
     addChronology,
     confirmService,
@@ -11,6 +18,9 @@ import {
     reviseWorkTimes,
     reviewSession,
     selectReturnService,
+    createScheduleRequest,
+    cancelScheduleRequest,
+    validTimestamp,
 } from '@/lib/prototype';
 import { mockDelay, PROTOTYPE_ACCOUNT_KEY, prototypeRepository } from '@/services/prototype';
 import type {
@@ -21,6 +31,7 @@ import type {
     WorkSession,
     WorkTimes,
     SessionNote,
+    ScheduleChangeRequest,
 } from '@/types/prototype';
 
 export const usePrototypeStore = defineStore('prototype-v5', () => {
@@ -95,6 +106,10 @@ export const usePrototypeStore = defineStore('prototype-v5', () => {
     }
     async function transact(
         change: (sessions: WorkSession[], actor: PrototypeAccount) => WorkSession[],
+        changeRequests?: (
+            requests: ScheduleChangeRequest[],
+            actor: PrototypeAccount,
+        ) => ScheduleChangeRequest[],
     ): Promise<void> {
         if (busy.value) throw new Error('Aksi sebelumnya masih diproses.');
         if (!account.value || status.value !== 'ready')
@@ -108,8 +123,12 @@ export const usePrototypeStore = defineStore('prototype-v5', () => {
             }
             const latest = prototypeRepository.read();
             const next: PrototypeData = {
+                ...latest,
                 version: 5,
                 sessions: change(latest.sessions, account.value),
+                ...(changeRequests
+                    ? { requests: changeRequests(latest.requests ?? [], account.value) }
+                    : {}),
             };
             try {
                 prototypeRepository.save(next);
@@ -161,10 +180,16 @@ export const usePrototypeStore = defineStore('prototype-v5', () => {
     }
     function confirm(id: string, type: Confirmation['type'], at: string): Promise<void> {
         return update(id, (s, actor) =>
-            confirmService(s, actor, type, demoTimestamp(at), mockId()),
+            confirmUserService(
+                s,
+                actor,
+                type,
+                validTimestamp(at) ? at : demoTimestamp(at),
+                mockId(),
+            ),
         );
     }
-    function selectReturn(id: string, userId: string): Promise<void> {
+    function selectReturn(id: string, userId: string, destination?: Origin): Promise<void> {
         return update(id, (s, actor) => {
             if (!canChooseReturn(s))
                 throw new Error('Selesaikan layanan berangkat terlebih dahulu.');
@@ -181,6 +206,10 @@ export const usePrototypeStore = defineStore('prototype-v5', () => {
                     version: standard.version,
                 },
                 new Date().toISOString(),
+                destination ??
+                    s.returnSelections.at(-1)?.destination ??
+                    prototypeDriverDefaults[actor.id]?.returnDestination ??
+                    s.origin,
             );
         });
     }
@@ -208,6 +237,42 @@ export const usePrototypeStore = defineStore('prototype-v5', () => {
             addChronology(s, actor, text, new Date().toISOString(), phase),
         );
     }
+    function requestSchedule(input: {
+        serviceDate: string;
+        targetTime: string;
+        reason: string;
+    }): Promise<void> {
+        return transact(
+            (sessions) => sessions,
+            (requests, actor) => {
+                const standard = prototypeStandards.find((s) => s.userId === actor.id);
+                if (!standard) throw new Error('Jadwal jemput belum tersedia. Hubungi GA.');
+                return [
+                    ...requests,
+                    createScheduleRequest(
+                        actor,
+                        input,
+                        standard.pickupTime,
+                        requests,
+                        new Date().toISOString(),
+                        mockId(),
+                    ),
+                ];
+            },
+        );
+    }
+    function cancelRequest(id: string): Promise<void> {
+        return transact(
+            (sessions) => sessions,
+            (requests, actor) => {
+                if (!requests.some((r) => r.id === id && r.userId === actor.id))
+                    throw new Error('Permintaan tidak tersedia.');
+                return requests.map((r) =>
+                    r.id === id ? cancelScheduleRequest(r, actor, new Date().toISOString()) : r,
+                );
+            },
+        );
+    }
     function revise(id: string, after: WorkTimes, reason: string): Promise<void> {
         return update(id, (s, actor) =>
             reviseWorkTimes(s, actor, after, reason, new Date().toISOString(), mockId()),
@@ -232,6 +297,26 @@ export const usePrototypeStore = defineStore('prototype-v5', () => {
             busy.value = false;
         }
     }
+    async function preparePresentation(): Promise<void> {
+        if (busy.value) return;
+        if (!account.value) throw new Error('Masuk terlebih dahulu.');
+        busy.value = true;
+        try {
+            await mockDelay();
+            if (failNext.value) {
+                failNext.value = false;
+                throw new Error('Data belum diganti. Coba lagi.');
+            }
+            const next = presentationPreset(jakartaDate(), new Date().toISOString());
+            prototypeRepository.save(next);
+            data.value = next;
+            today.value = jakartaDate();
+            status.value = 'ready';
+            error.value = '';
+        } finally {
+            busy.value = false;
+        }
+    }
     return {
         account,
         data,
@@ -249,8 +334,11 @@ export const usePrototypeStore = defineStore('prototype-v5', () => {
         selectReturn,
         confirm,
         note,
+        requestSchedule,
+        cancelRequest,
         revise,
         review,
         resetDemo,
+        preparePresentation,
     };
 });

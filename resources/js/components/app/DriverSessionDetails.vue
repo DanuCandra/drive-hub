@@ -7,15 +7,21 @@ defineProps<{ session: WorkSession }>();
 </script>
 <template>
     <PortalSessionSummary :session="session" />
-    <section class="portal-section portal-stack">
-        <h2>Bukti konfirmasi</h2>
-        <p v-if="!session.confirmations.length" class="ds-section-note">Belum ada konfirmasi.</p>
-        <div v-for="event in session.confirmations" :key="event.id" class="portal-evidence">
-            <strong>{{ event.type === 'BOARDED' ? 'Naik · Berangkat' : 'Turun · Pulang' }}</strong>
-            <span>{{ prototypeAccounts.find((a) => a.id === event.actorId)?.name }}</span>
-            <small>{{ formatPrototypeTime(event.confirmedAt) }}</small>
+    <details class="portal-demo-details">
+        <summary>Bukti konfirmasi</summary>
+        <div class="portal-stack">
+            <p v-if="!session.confirmations.length" class="ds-section-note">
+                Belum ada konfirmasi.
+            </p>
+            <div v-for="event in session.confirmations" :key="event.id" class="portal-evidence">
+                <strong>{{
+                    event.type === 'BOARDED' ? 'Naik · Berangkat' : 'Turun · Pulang'
+                }}</strong>
+                <span>{{ prototypeAccounts.find((a) => a.id === event.actorId)?.name }}</span>
+                <small>{{ formatPrototypeTime(event.confirmedAt) }}</small>
+            </div>
         </div>
-    </section>
+    </details>
     <section v-if="session.notes.length" class="portal-section portal-stack">
         <h2>Catatan absensi</h2>
         <div v-for="(note, index) in session.notes" :key="index" class="portal-evidence">

@@ -1,0 +1,315 @@
+.master-app {
+    background: var(--ds-canvas);
+    overflow-x: clip;
+}
+:root:has(.master-app) {
+    overflow-x: clip;
+}
+.master-app :is(input, select, textarea) {
+    font-size: 16px;
+}
+.master-app .master-textarea {
+    width: 100%;
+    border: 1px solid var(--ds-control-border);
+    border-radius: 12px;
+    background: var(--ds-surface);
+    padding: 12px;
+}
+.master-content {
+    max-width: 1560px;
+    margin-inline: auto;
+}
+.master-topbar-role {
+    color: var(--ds-muted);
+    font-size: 14px;
+}
+.master-app .master-mobile-account {
+    display: none;
+}
+.master-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-bottom: 28px;
+}
+.master-heading h1 {
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+}
+.master-heading p {
+    color: var(--ds-muted);
+    margin-top: 4px;
+}
+.master-heading h1 small {
+    display: block;
+    color: var(--ds-muted);
+    font-size: 16px;
+    letter-spacing: 0;
+    margin-top: 8px;
+}
+.master-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 20px;
+}
+.master-search {
+    position: relative;
+    flex: 1;
+    min-width: 180px;
+    max-width: 440px;
+}
+.master-search > svg {
+    position: absolute;
+    left: 14px;
+    top: 16px;
+    color: var(--ds-muted);
+}
+.master-app .master-search [data-slot='input'] {
+    padding-inline: 44px 48px;
+}
+.master-search button {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+}
+.master-filter {
+    width: 190px;
+}
+.master-records {
+    background: var(--ds-surface);
+    border: 1px solid var(--ds-divider);
+    border-radius: 16px;
+    overflow: hidden;
+}
+.master-table-scroll {
+    overflow-x: auto;
+}
+.master-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+.master-table th {
+    color: var(--ds-muted);
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--ds-canvas);
+}
+.master-table td,
+.master-table th {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--ds-divider);
+}
+.master-table tr:last-child td {
+    border-bottom: 0;
+}
+.master-table td {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    max-width: 360px;
+}
+.master-table strong {
+    display: block;
+    font-weight: 550;
+}
+.master-table small {
+    display: block;
+    color: var(--ds-muted);
+    font-size: 12px;
+    margin-top: 4px;
+}
+.master-table td:last-child {
+    width: 68px;
+    padding: 8px 16px;
+}
+.master-table tbody tr:hover {
+    background: var(--ds-navy-soft);
+}
+.master-status {
+    display: inline-flex;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--ds-success);
+    background: var(--ds-success-bg);
+}
+.master-status--inactive {
+    color: var(--ds-muted);
+    background: var(--ds-canvas);
+}
+.master-data-state {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 12px;
+    padding: 64px 24px;
+    color: var(--ds-muted);
+}
+.master-data-state h2 {
+    font-size: 18px;
+    font-weight: 550;
+    color: var(--ds-navy);
+}
+.master-skeleton {
+    padding: 24px;
+    display: grid;
+    gap: 16px;
+}
+.master-skeleton > div {
+    height: 48px;
+    border-radius: 8px;
+}
+.master-pagination {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+    margin-top: 20px;
+}
+.master-back,
+.master-text-link {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 550;
+}
+.master-back {
+    margin-bottom: 20px;
+}
+.master-form {
+    max-width: 900px;
+}
+.master-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+.master-field-wide {
+    grid-column: 1/-1;
+}
+.master-textarea {
+    height: auto;
+    min-height: 80px;
+    padding-block: 12px;
+    resize: vertical;
+}
+.master-checkbox {
+    width: 44px;
+    height: 44px;
+    accent-color: var(--ds-navy);
+}
+.master-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    border-top: 1px solid var(--ds-divider);
+    margin-top: 28px;
+    padding-block: 24px calc(24px + env(safe-area-inset-bottom));
+}
+.master-error {
+    padding: 16px;
+    margin-bottom: 24px;
+    background: var(--ds-error-bg);
+    color: var(--ds-error);
+    border-radius: 12px;
+}
+.master-error ul {
+    list-style: disc;
+    margin: 8px 0 0 20px;
+}
+.master-app :is(button, a, input, select, textarea):focus-visible {
+    outline: 3px solid var(--ds-coral);
+    outline-offset: 3px;
+}
+.master-app button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.master-app .admin-nav-link {
+    text-decoration: none;
+    min-height: 44px;
+}
+.master-app .admin-nav-group {
+    gap: 2px;
+}
+.master-app .admin-sidebar-inner {
+    overflow-y: auto;
+    min-height: 0;
+}
+@media (max-width: 767px) {
+    .master-app .master-mobile-account {
+        display: inline-flex;
+        order: 2;
+    }
+    .master-app {
+        --admin-sidebar-width: 0px;
+    }
+    .master-app .admin-sidebar {
+        position: static;
+        width: 100%;
+    }
+    .master-app .admin-sidebar-inner {
+        padding: 16px;
+        min-height: 0;
+        height: auto;
+    }
+    .master-app .admin-brand,
+    .master-app .admin-nav-group:first-child,
+    .master-app .admin-sidebar-bottom {
+        display: none;
+    }
+    .master-app .admin-navigation {
+        gap: 0;
+    }
+    .master-app .admin-nav-group:last-child {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .master-app .admin-nav-label {
+        display: none;
+    }
+    .master-app .admin-nav-link {
+        padding: 8px 12px;
+    }
+    .master-app .admin-nav-link > span {
+        display: inline;
+    }
+    .master-app .admin-topbar {
+        padding: 16px;
+        min-height: 64px;
+    }
+    .master-app .admin-content {
+        padding: 24px 16px;
+    }
+    .master-app .admin-workspace {
+        margin-left: 0;
+    }
+    .master-form-grid {
+        grid-template-columns: 1fr;
+    }
+    .master-heading h1 {
+        font-size: 24px;
+    }
+    .master-table {
+        min-width: 560px;
+    }
+    .master-filter {
+        flex: 1;
+        min-width: 160px;
+    }
+    .master-topbar-role {
+        display: none;
+    }
+}

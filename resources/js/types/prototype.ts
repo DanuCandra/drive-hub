@@ -40,6 +40,7 @@ export interface SessionNote {
 }
 export interface ReturnSelection {
     userId: string;
+    destination?: Origin;
     selectedAt: string;
     standard: StandardSnapshot;
 }
@@ -62,4 +63,16 @@ export interface WorkSession {
 export interface PrototypeData {
     version: 5;
     sessions: WorkSession[];
+    requests?: ScheduleChangeRequest[];
+}
+export interface ScheduleChangeRequest {
+    id: string;
+    userId: string;
+    serviceDate: string;
+    targetTime: string;
+    referencePickupTime: string;
+    reason: string;
+    createdAt: string;
+    status: 'pending' | 'cancelled';
+    cancelledAt?: string;
 }

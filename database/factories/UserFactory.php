@@ -25,11 +25,14 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
+            'nik' => fake()->unique()->numerify('##########'),
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            'role' => null,
+            'is_active' => true,
         ];
     }
 
@@ -41,5 +44,30 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    public function driver(): static
+    {
+        return $this->state(fn (array $attributes): array => ['role' => 'driver']);
+    }
+
+    public function passenger(): static
+    {
+        return $this->state(fn (array $attributes): array => ['role' => 'user']);
+    }
+
+    public function ga(): static
+    {
+        return $this->state(fn (array $attributes): array => ['role' => 'ga']);
+    }
+
+    public function it(): static
+    {
+        return $this->state(fn (array $attributes): array => ['role' => 'it']);
+    }
+
+    public function inactive(): static
+    {
+        return $this->state(fn (array $attributes): array => ['is_active' => false]);
     }
 }

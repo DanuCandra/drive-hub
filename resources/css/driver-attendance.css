@@ -1,0 +1,121 @@
+.ds-preview .driver-api-skeleton {
+    display: grid;
+    gap: 20px;
+    min-height: 340px;
+    padding: 20px;
+    background: var(--ds-surface);
+    border-radius: var(--ds-radius-panel);
+}
+.driver-api-skeleton > div {
+    height: 64px;
+    border-radius: var(--ds-radius-control);
+}
+.driver-api-skeleton > div:first-of-type {
+    height: 32px;
+    width: 70%;
+}
+.ds-preview .driver-api-alert {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px;
+    color: var(--ds-error);
+    background: var(--ds-error-bg);
+    border-radius: var(--ds-radius-control);
+    font-size: 14px;
+}
+.ds-preview .driver-api-alert p {
+    flex: 1 1 200px;
+}
+.ds-preview .driver-api-section-title {
+    font-size: 18px;
+    line-height: 1.4;
+}
+.ds-preview .driver-api-disclosure {
+    border-top: 1px solid var(--ds-divider);
+    padding-top: 4px;
+}
+.driver-api-disclosure > summary {
+    min-height: 52px;
+    padding-block: 14px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+}
+.driver-api-disclosure > .portal-stack,
+.driver-api-disclosure > dl {
+    padding-block: 8px 16px;
+}
+.driver-api-preserve-lines {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.ds-preview .driver-api-text-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ds-navy);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.driver-api-text-link:active {
+    color: var(--ds-coral);
+}
+.driver-api-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 14px;
+}
+.driver-phase-row:disabled {
+    cursor: default;
+    opacity: 0.65;
+}
+.portal-home-greeting {
+    display: grid;
+    gap: 4px;
+    color: var(--ds-navy);
+}
+.portal-greeting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.portal-greeting-row > p {
+    font-size: 18px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.ds-preview .portal-greeting-row > .portal-page-title {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.portal-greeting-row > button {
+    flex-shrink: 0;
+}
+.portal-date-clock {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+    row-gap: 4px;
+    font-size: 18px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+.portal-date-clock > time {
+    white-space: nowrap;
+}
+.portal-date-clock > time:last-child {
+    color: var(--ds-muted);
+    font-size: 16px;
+}
+.portal-date-clock span {
+    font-size: 12px;
+}

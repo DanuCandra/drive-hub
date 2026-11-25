@@ -3,6 +3,17 @@
 }
 .ds-preview .portal-content {
     scroll-margin-top: 24px;
+    padding-top: 16px;
+}
+.ds-preview .portal-header {
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-bottom: 12px;
+}
+.ds-preview .portal-page-title:not(.ds-sr-only) {
+    margin: 0 0 16px;
+    font-size: 20px;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
 }
 .ds-preview .portal-stack {
     display: flex;
@@ -94,6 +105,9 @@
 .ds-preview .portal-nav-link[aria-current] {
     color: var(--ds-navy);
     font-weight: 600;
+}
+.ds-preview .portal-nav-link > span {
+    white-space: nowrap;
 }
 .ds-preview .portal-nav-link:hover,
 .ds-preview .portal-nav-link:active {
@@ -293,7 +307,7 @@
     font-size: 16px;
     font-weight: 500;
 }
-.ds-preview .portal-history-row span span,
+.ds-preview .portal-history-row span span:not(.ds-badge),
 .ds-preview .portal-empty-copy {
     color: var(--ds-muted);
     font-size: 14px;
@@ -358,4 +372,119 @@
     background: var(--ds-pending-bg);
     color: var(--ds-muted);
     cursor: not-allowed;
+}
+
+.ds-preview .user-history-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+.ds-preview .user-history-row > span,
+.ds-preview .user-history-row > small {
+    color: var(--ds-muted);
+    font-size: 14px;
+}
+.ds-preview .user-request-item .portal-section-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* Match shared actions while retaining selected, disabled and keyboard states. */
+.ds-preview .driver-phase-row,
+.ds-preview .portal-history-row {
+    padding-inline: 16px;
+    border-radius: var(--ds-radius-control);
+    border-bottom-color: transparent;
+}
+.ds-preview .driver-phase-row:not(:disabled),
+.ds-preview .portal-history-row,
+.ds-preview .driver-phase-switch button:not(:disabled) {
+    background: var(--ds-navy);
+    color: var(--ds-surface);
+}
+.ds-preview .driver-phase-row:not(:disabled) span span,
+.ds-preview .driver-phase-row:not(:disabled) small,
+.ds-preview .portal-history-row span span:not(.ds-badge),
+.ds-preview .user-history-row > span,
+.ds-preview .user-history-row > small {
+    color: var(--ds-on-navy-muted);
+}
+.ds-preview .driver-phase-switch button[aria-pressed='true'] {
+    text-decoration: none;
+    font-weight: 600;
+}
+.ds-preview .driver-phase-row:active:not(:disabled),
+.ds-preview .portal-history-row:active,
+.ds-preview .driver-phase-switch button:active:not(:disabled) {
+    background: var(--ds-coral);
+    color: var(--ds-surface);
+}
+.ds-preview .driver-phase-row:active:not(:disabled) span span,
+.ds-preview .driver-phase-row:active:not(:disabled) small,
+.ds-preview .portal-history-row:active span span,
+.ds-preview .user-history-row:active > span,
+.ds-preview .user-history-row:active > small {
+    color: var(--ds-surface);
+}
+
+.ds-preview .portal-select-wrap {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 0;
+}
+.ds-preview .portal-select-wrap > select {
+    appearance: none;
+    padding-inline-end: 48px;
+    background-image: none;
+}
+.ds-preview .portal-select-arrow {
+    position: absolute;
+    inset-inline-end: 16px;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    color: var(--ds-navy);
+    pointer-events: none;
+    transform: translateY(-50%) rotate(0deg);
+    transition: transform var(--ds-duration) var(--ds-ease);
+}
+@supports selector(select:open) {
+    .ds-preview .portal-select-wrap:has(> select:open) > .portal-select-arrow {
+        transform: translateY(-50%) rotate(180deg);
+    }
+}
+.ds-preview .portal-select-wrap:has(> select:disabled) > .portal-select-arrow {
+    color: var(--ds-muted);
+}
+.ds-preview .portal-loading-frame--busy .portal-select-arrow {
+    visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+    .ds-preview .portal-select-arrow {
+        transition: none;
+    }
+}
+
+.ds-preview .driver-phase-row > .driver-phase-end {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.ds-preview .portal-inline-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    color: var(--ds-navy);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    gap: 8px;
+    align-self: flex-start;
+}
+.ds-preview .portal-inline-link:hover,
+.ds-preview .portal-inline-link:active {
+    color: var(--ds-coral);
 }

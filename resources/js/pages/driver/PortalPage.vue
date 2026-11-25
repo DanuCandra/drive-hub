@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PortalSelect from '@/components/app/PortalSelect.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowRight, CalendarDays, CloudOff, LogOut } from '@lucide/vue';
@@ -197,13 +198,15 @@ async function signOut(): Promise<void> {
     >
         <template v-if="section === 'account'">
             <p>{{ store.account?.name }}</p>
-            <p class="ds-section-note">ID {{ store.account?.login }}</p>
+            <p class="ds-section-note">
+                ID {{ store.account?.login }} · {{ store.account?.role.toUpperCase() }}
+            </p>
 
             <details class="portal-demo-details">
                 <summary>Kontrol simulasi</summary>
                 <div class="portal-stack">
                     <Label for="switch-account" class="ds-label">Akun</Label
-                    ><select
+                    ><PortalSelect
                         id="switch-account"
                         v-model="chosenAccount"
                         class="portal-select"
@@ -212,7 +215,7 @@ async function signOut(): Promise<void> {
                         <option v-for="a in prototypeAccounts" :key="a.id" :value="a.login">
                             {{ a.login }} · {{ a.name }}
                         </option>
-                    </select>
+                    </PortalSelect>
                     <DesignSystemButton :busy="store.busy || switching" @click="switchAccount"
                         >Gunakan akun</DesignSystemButton
                     >
@@ -234,8 +237,6 @@ async function signOut(): Promise<void> {
         </section>
 
         <template v-else-if="section === 'history'">
-            <h2>Riwayat sesi</h2>
-
             <p v-if="!sessions.length" class="portal-empty-copy">Belum ada sesi tersimpan.</p>
             <button
                 v-for="item in sessions"
@@ -279,7 +280,7 @@ async function signOut(): Promise<void> {
                     <p class="ds-section-note">Layanan hari ini · {{ serviceDate }}</p>
                     <div class="ds-field">
                         <Label for="service-origin" class="ds-label">Asal operasional</Label
-                        ><select
+                        ><PortalSelect
                             id="service-origin"
                             v-model="origin"
                             class="portal-select"
@@ -287,11 +288,11 @@ async function signOut(): Promise<void> {
                         >
                             <option>AST</option>
                             <option>MESS</option>
-                        </select>
+                        </PortalSelect>
                     </div>
                     <div class="ds-field">
                         <Label for="service-vehicle" class="ds-label">Kendaraan</Label
-                        ><select
+                        ><PortalSelect
                             id="service-vehicle"
                             v-model="vehicleId"
                             class="portal-select"
@@ -304,11 +305,11 @@ async function signOut(): Promise<void> {
                             >
                                 {{ vehicle.plate }} · {{ vehicle.name }}
                             </option>
-                        </select>
+                        </PortalSelect>
                     </div>
                     <div class="ds-field">
                         <Label for="service-user" class="ds-label">User berangkat</Label
-                        ><select
+                        ><PortalSelect
                             id="service-user"
                             v-model="userId"
                             class="portal-select"
@@ -321,7 +322,7 @@ async function signOut(): Promise<void> {
                             >
                                 {{ person.name }}
                             </option>
-                        </select>
+                        </PortalSelect>
                     </div>
 
                     <div class="portal-plan" aria-live="polite" aria-atomic="true">
@@ -332,9 +333,7 @@ async function signOut(): Promise<void> {
                                 <dd>{{ standard.pickupTime }} WIB</dd>
                             </div>
                             <div>
-                                <dt>
-                                    Berangkat dari {{ origin }}
-                                </dt>
+                                <dt>Berangkat dari {{ origin }}</dt>
                                 <dd>{{ formatPrototypeTime(plan, serviceDate) }} WIB</dd>
                             </div>
                             <div v-if="origin === 'AST'">
@@ -363,8 +362,8 @@ async function signOut(): Promise<void> {
         </template>
 
         <template v-else>
-            <div class="portal-section-heading">
-                <h2>{{ section === 'home' ? 'Layanan terbaru' : 'Detail layanan' }}</h2>
+            <div v-if="section === 'home'" class="portal-section-heading">
+                <h2>Layanan terbaru</h2>
                 <span class="portal-origin">{{ session.origin }}</span>
             </div>
             <PortalSessionSummary :session="session" />
@@ -412,7 +411,7 @@ async function signOut(): Promise<void> {
                             "
                         >
                             <Label for="return-user" class="ds-label">User pulang</Label>
-                            <select
+                            <PortalSelect
                                 id="return-user"
                                 v-model="returnUserId"
                                 class="portal-select"
@@ -427,7 +426,7 @@ async function signOut(): Promise<void> {
                                 >
                                     {{ person.name }}
                                 </option>
-                            </select>
+                            </PortalSelect>
 
                             <DesignSystemButton
                                 type="submit"
@@ -468,7 +467,7 @@ async function signOut(): Promise<void> {
                     </p>
                     <template v-else>
                         <Label for="confirmation-type" class="ds-label">Layanan</Label
-                        ><select
+                        ><PortalSelect
                             id="confirmation-type"
                             v-model="confirmationType"
                             class="portal-select"
@@ -481,7 +480,7 @@ async function signOut(): Promise<void> {
                             >
                                 {{ phase.label }}
                             </option>
-                        </select>
+                        </PortalSelect>
                         <details class="portal-demo-details">
                             <summary>Kontrol simulasi</summary>
                             <div class="portal-stack">

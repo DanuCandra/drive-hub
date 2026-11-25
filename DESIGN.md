@@ -111,34 +111,34 @@ spacing:
   gutter: "clamp(16px, 5vw, 24px)"
 components:
   button-primary:
-    backgroundColor: "{colors.coral}"
+    backgroundColor: "{colors.navy}"
     textColor: "{colors.surface}"
     typography: "{typography.button}"
     rounded: "{rounded.control}"
     padding: "12px 18px"
   button-primary-hover:
-    backgroundColor: "{colors.coral-hover}"
+    backgroundColor: "{colors.navy}"
   button-primary-active:
-    backgroundColor: "{colors.coral-pressed}"
+    backgroundColor: "{colors.coral}"
   button-secondary:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.navy}"
+    backgroundColor: "{colors.navy}"
+    textColor: "{colors.surface}"
     typography: "{typography.button}"
     rounded: "{rounded.control}"
     padding: "12px 18px"
   button-secondary-hover:
-    backgroundColor: "{colors.navy-soft}"
+    backgroundColor: "{colors.navy}"
   button-quiet:
-    backgroundColor: "transparent"
-    textColor: "{colors.navy}"
+    backgroundColor: "{colors.navy}"
+    textColor: "{colors.surface}"
     typography: "{typography.button}"
     rounded: "{rounded.control}"
     padding: "12px 18px"
   button-quiet-hover:
-    backgroundColor: "{colors.navy-soft}"
+    backgroundColor: "{colors.navy}"
   button-danger:
-    backgroundColor: "{colors.error-bg}"
-    textColor: "{colors.error}"
+    backgroundColor: "{colors.navy}"
+    textColor: "{colors.surface}"
     typography: "{typography.button}"
     rounded: "{rounded.control}"
     padding: "12px 18px"
@@ -146,7 +146,7 @@ components:
     backgroundColor: "{colors.pending-bg}"
     textColor: "{colors.pending}"
   button-busy:
-    backgroundColor: "{colors.coral}"
+    backgroundColor: "{colors.navy}"
     textColor: "{colors.surface}"
   input:
     backgroundColor: "{colors.surface}"
@@ -358,3 +358,7 @@ Reuse the existing SVG/Lucide system. Beside visible labels, decorative icons ar
 - Don't add ticket decoration, purple gradients, paper textures, emoji icons or excessive nested cards.
 - Don't move controls on press, hide labels, disable zoom or use color as the only status cue.
 - Don't present mock login, service evidence or pending work-time policy as completed production behavior.
+
+Button color revision: all action variants rest and hover in header navy, press in coral, and return to navy on release. Busy stays navy with a spinner; disabled stays neutral. Phase and history buttons follow the same colors; selected phases use a slightly heavier label without underlines.
+
+Dropdowns: reuse PortalSelect with a native select and decorative20px Lucide ChevronDown. Keep16px inline-end inset, vertical centering,48px end padding,52px control height and16px text. Open-state rotation uses180deg with the existing motion tokens; reduced motion disables the transition. Unsupported open-state selectors leave the icon static. Labels, disabled states and focus remain on the select itself.

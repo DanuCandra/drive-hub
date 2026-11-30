@@ -29,6 +29,7 @@ class AuthSessionController extends Controller
         $request->session()->regenerate();
         $actor = $request->user();
         $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($actor->getAuthPassword()));
+        $request->session()->put('drivehub.auth_role', $actor->role);
         try {
             AuditLog::create([
                 'actor_user_id' => $actor->getKey(), 'actor_role' => $actor->role,

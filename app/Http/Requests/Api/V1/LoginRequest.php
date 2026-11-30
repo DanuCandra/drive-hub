@@ -11,6 +11,13 @@ class LoginRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('nik'))) {
+            $this->merge(['nik' => trim($this->input('nik'))]);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {

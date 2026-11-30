@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { LogOut, ChevronDown } from '@lucide/vue';
 import PasswordField from '@/components/app/PasswordField.vue';
 import DesignSystemButton from '@/components/app/DesignSystemButton.vue';
-import DriverDefaultsSummary from '@/components/app/DriverDefaultsSummary.vue';
+import AccountProfileSummary from '@/components/app/AccountProfileSummary.vue';
 import { useAuthStore } from '@/stores/auth';
 import { apiErrors, apiMessage } from '@/services/http';
 const auth = useAuthStore();
@@ -71,12 +71,12 @@ async function signOut(): Promise<void> {
                     <dd>{{ auth.account.nik }}</dd>
                 </div>
                 <div>
-                    <dt>Peran</dt>
+                    <dt>Role</dt>
                     <dd>{{ roleLabel }}</dd>
                 </div>
             </dl>
         </section>
-        <DriverDefaultsSummary v-if="auth.account.role === 'driver'" />
+        <AccountProfileSummary v-if="['driver', 'user'].includes(auth.account.role)" />
         <details
             class="auth-password-panel"
             :open="expanded"

@@ -1,30 +1,119 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AccountProfileController;
+use App\Http\Controllers\Api\V1\AdminAccountController;
+use App\Http\Controllers\Api\V1\AdminAttendanceController;
+use App\Http\Controllers\Api\V1\AdminAttendanceDetailController;
+use App\Http\Controllers\Api\V1\AdminOverviewController;
 use App\Http\Controllers\Api\V1\ApiStatusController;
-use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\AuthSessionController;
-use App\Http\Controllers\Api\V1\DriverContextController;
+use App\Http\Controllers\Api\V1\ClockInController;
+use App\Http\Controllers\Api\V1\ClockOutController;
+use App\Http\Controllers\Api\V1\DepartureDriveInController;
+use App\Http\Controllers\Api\V1\DepartureOptionsController;
+use App\Http\Controllers\Api\V1\DriverMasterController;
+use App\Http\Controllers\Api\V1\DriverNoteController;
+use App\Http\Controllers\Api\V1\LocationCheckController;
+use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\MasterDataController;
+use App\Http\Controllers\Api\V1\PassengerMasterController;
+use App\Http\Controllers\Api\V1\PassengerStandardController;
 use App\Http\Controllers\Api\V1\PasswordController;
+use App\Http\Controllers\Api\V1\PortalOverviewController;
+use App\Http\Controllers\Api\V1\ReturnAttendancePolicyController;
+use App\Http\Controllers\Api\V1\ReturnDriveInController;
+use App\Http\Controllers\Api\V1\ReturnOptionsController;
+use App\Http\Controllers\Api\V1\RolePermissionController;
+use App\Http\Controllers\Api\V1\UserBoardingController;
+use App\Http\Controllers\Api\V1\UserDropoffController;
+use App\Http\Controllers\Api\V1\VehicleController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
+    Route::prefix('master/drivers')->name('drivers.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('options/{type}', [DriverMasterController::class, 'options'])->whereIn('type', ['accounts', 'vehicles'])->name('options');
+        Route::get('/', [DriverMasterController::class, 'index'])->name('index');
+        Route::post('/', [DriverMasterController::class, 'store'])->name('store');
+        Route::get('{driver}', [DriverMasterController::class, 'show'])->whereNumber('driver')->name('show');
+        Route::put('{driver}', [DriverMasterController::class, 'update'])->whereNumber('driver')->name('update');
+        Route::delete('{driver}', [DriverMasterController::class, 'destroy'])->whereNumber('driver')->name('destroy');
+    });
+    Route::prefix('master/passengers')->name('passengers.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('{passenger}/standards', [PassengerStandardController::class, 'show'])->whereNumber('passenger')->name('standards.show');
+        Route::put('{passenger}/standards', [PassengerStandardController::class, 'update'])->whereNumber('passenger')->name('standards.update');
+        Route::get('options/{type}', [PassengerMasterController::class, 'options'])->whereIn('type', ['accounts', 'drivers', 'mess'])->name('options');
+        Route::get('/', [PassengerMasterController::class, 'index'])->name('index');
+        Route::post('/', [PassengerMasterController::class, 'store'])->name('store');
+        Route::get('{passenger}', [PassengerMasterController::class, 'show'])->whereNumber('passenger')->name('show');
+        Route::put('{passenger}', [PassengerMasterController::class, 'update'])->whereNumber('passenger')->name('update');
+        Route::delete('{passenger}', [PassengerMasterController::class, 'destroy'])->whereNumber('passenger')->name('destroy');
+    });
+    Route::prefix('master/vehicles')->name('vehicles.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('/', [VehicleController::class, 'index'])->name('index');
+        Route::post('/', [VehicleController::class, 'store'])->name('store');
+        Route::get('/{vehicle}', [VehicleController::class, 'show'])->whereNumber('vehicle')->name('show');
+        Route::put('/{vehicle}', [VehicleController::class, 'update'])->whereNumber('vehicle')->name('update');
+        Route::delete('/{vehicle}', [VehicleController::class, 'destroy'])->whereNumber('vehicle')->name('destroy');
+    });
+    Route::prefix('master/locations')->name('locations.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('/', [LocationController::class, 'index'])->name('index');
+        Route::post('/', [LocationController::class, 'store'])->name('store');
+        Route::get('/{location}', [LocationController::class, 'show'])->whereNumber('location')->name('show');
+        Route::put('/{location}', [LocationController::class, 'update'])->whereNumber('location')->name('update');
+        Route::delete('/{location}', [LocationController::class, 'destroy'])->whereNumber('location')->name('destroy');
+    });
+    Route::prefix('admin/permissions/ga')->name('permissions.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('/', [RolePermissionController::class, 'show'])->name('show');
+        Route::put('/', [RolePermissionController::class, 'update'])->name('update');
+    });
+    Route::prefix('master/accounts')->name('accounts.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('/', [AdminAccountController::class, 'index'])->name('index');
+        Route::post('/', [AdminAccountController::class, 'store'])->name('store');
+        Route::get('/{account}', [AdminAccountController::class, 'show'])->whereNumber('account')->name('show');
+        Route::put('/{account}', [AdminAccountController::class, 'update'])->whereNumber('account')->name('update');
+        Route::delete('/{account}', [AdminAccountController::class, 'destroy'])->whereNumber('account')->name('destroy');
+    });
+    Route::prefix('admin/return-policy')->name('admin.return-policy.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('/', [ReturnAttendancePolicyController::class, 'show'])->name('show');
+        Route::put('/', [ReturnAttendancePolicyController::class, 'update'])->name('update');
+    });
+    Route::prefix('admin/attendance')->name('admin.attendance.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('drivers', [AdminAttendanceController::class, 'drivers'])->name('drivers');
+        Route::get('/', [AdminAttendanceController::class, 'index'])->name('index');
+        Route::get('{attendance}', AdminAttendanceDetailController::class)->whereNumber('attendance')->name('show');
+    });
+    Route::get('admin/overview', AdminOverviewController::class)
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.overview');
     Route::get('status', ApiStatusController::class)->name('status');
-    Route::prefix('attendance')->name('attendance.')->middleware(['web', 'auth:web', 'account.active', 'auth.session'])->group(function (): void {
-        Route::get('driver-context', DriverContextController::class)->name('driver-context');
-        Route::get('sessions', [AttendanceController::class, 'index'])->name('sessions.index');
-        Route::get('sessions/{session}', [AttendanceController::class, 'show'])->whereNumber('session')->name('sessions.show');
-        Route::post('sessions', [AttendanceController::class, 'store'])->name('sessions.store');
-        Route::put('sessions/{session}/services/{phase}', [AttendanceController::class, 'selectService'])->whereNumber('session')->whereIn('phase', ['departure', 'return'])->name('services.select');
-        Route::get('services', [AttendanceController::class, 'services'])->name('services.index');
-        Route::get('services/{service}', [AttendanceController::class, 'service'])->whereNumber('service')->name('services.show');
-        Route::post('services/{service}/confirm', [AttendanceController::class, 'confirm'])->whereNumber('service')->name('services.confirm');
-        Route::post('sessions/{session}/notes', [AttendanceController::class, 'addNote'])->whereNumber('session')->name('notes.store');
-        Route::post('sessions/{session}/revisions', [AttendanceController::class, 'revise'])->whereNumber('session')->name('revisions.store');
-        Route::post('sessions/{session}/reviews', [AttendanceController::class, 'review'])->whereNumber('session')->name('reviews.store');
+    Route::post('portal/sessions/{session}/notes', DriverNoteController::class)
+        ->whereNumber('session')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.sessions.notes');
+    Route::post('portal/services/{service}/drop-off', UserDropoffController::class)
+        ->whereNumber('service')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:user', 'throttle:30,1'])->name('portal.services.drop-off');
+    Route::post('portal/services/{service}/board', UserBoardingController::class)
+        ->whereNumber('service')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:user', 'throttle:30,1'])->name('portal.services.board');
+    Route::get('portal/return/options', ReturnOptionsController::class)
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver'])->name('portal.return.options');
+    Route::post('portal/return/drive-in', ReturnDriveInController::class)
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.return.drive-in');
+    Route::get('portal/departure/options', DepartureOptionsController::class)
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver'])->name('portal.departure.options');
+    Route::post('portal/departure/drive-in', DepartureDriveInController::class)
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.departure.drive-in');
+    Route::post('portal/sessions/{session}/clock-out', ClockOutController::class)
+        ->whereNumber('session')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.clock-out');
+    Route::post('portal/clock-in', ClockInController::class)
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.clock-in');
+    Route::post('portal/location-check', LocationCheckController::class)
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.location-check');
+    Route::get('portal/overview', PortalOverviewController::class)
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver,user'])->name('portal.overview');
+    Route::prefix('attendance')->middleware(['web', 'auth:web', 'account.active', 'auth.session'])->group(function (): void {
+        Route::any('{legacy?}', function (): never {
+            abort(410, 'Alur absensi lama tidak tersedia. Muat ulang aplikasi.');
+        })->where('legacy', '.*');
     });
     Route::prefix('master')->name('master.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
-        $entities = ['accounts', 'drivers', 'passengers', 'vehicles', 'standards'];
+        $entities = ['standards'];
         Route::get('{entity}', [MasterDataController::class, 'index'])->whereIn('entity', $entities)->name('index');
         Route::get('{entity}/{record}', [MasterDataController::class, 'show'])->whereIn('entity', $entities)->whereNumber('record')->name('show');
         Route::post('{entity}', [MasterDataController::class, 'store'])->whereIn('entity', $entities)->name('store');
@@ -36,6 +125,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('logout', [AuthSessionController::class, 'destroy'])->name('logout');
         Route::middleware(['auth:web', 'account.active', 'auth.session'])->group(function (): void {
             Route::get('me', [AuthSessionController::class, 'show'])->name('me');
+            Route::get('profile', AccountProfileController::class)->name('profile');
             Route::patch('password', PasswordController::class)->middleware('throttle:drivehub-password')->name('password');
         });
     });

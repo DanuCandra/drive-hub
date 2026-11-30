@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Models\Driver;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
@@ -32,22 +32,24 @@ class PresentationSeederTest extends TestCase
         $this->assertDatabaseCount('drivers', 15);
         $this->assertDatabaseCount('passengers', 22);
         $this->assertDatabaseCount('vehicles', 16);
-        $this->assertDatabaseCount('service_standards', 22);
-        $this->assertDatabaseCount('role_permissions', 3);
-        $this->assertFalse(Schema::hasTable('locations'));
+        $this->assertDatabaseCount('service_standards', 14);
+        $this->assertSame(0, DB::table('service_standards')->join('passengers', 'passengers.id', '=', 'service_standards.passenger_id')->where('default_origin_type', 'MESS')->count());
+        $this->assertDatabaseCount('role_permissions', 21);
+        $this->assertDatabaseCount('locations', 7);
+        $this->assertDatabaseCount('report_schedules', 2);
+        $this->assertDatabaseCount('report_recipients', 2);
         foreach (User::all() as $account) {
             $this->assertTrue(Hash::check('123', $account->password));
             $this->assertFalse($account->must_change_password);
         }
-        foreach (Driver::with(['defaultVehicle', 'defaultPassenger.defaultDriver', 'defaultPassenger.serviceStandards'])->get() as $driver) {
-            $this->assertNotNull($driver->defaultVehicle);
-            $this->assertSame($driver->default_origin_type, $driver->default_return_destination_type);
-            $this->assertSame($driver->default_origin_type, $driver->defaultPassenger->default_origin_type);
-            $this->assertTrue($driver->defaultPassenger->defaultDriver->is($driver));
-            $this->assertCount(1, $driver->defaultPassenger->serviceStandards);
+        foreach (DB::table('drivers')->get() as $driver) {
+            $this->assertDatabaseHas('vehicles', ['id' => $driver->default_vehicle_id]);
+            $this->assertTrue(DB::table('passengers')->where('default_driver_id', $driver->id)->exists());
         }
-        foreach (['work_sessions', 'work_session_services', 'service_confirmations', 'attendance_notes',
-            'attendance_revisions', 'attendance_reviews', 'schedule_change_requests', 'sync_events', 'audit_logs'] as $table) {
+        $this->assertFalse(Schema::hasColumn('drivers', 'default_passenger_id'));
+        $this->assertSame(0, DB::table('passengers')->where('default_origin_type', 'MESS')->whereNull('mess_location_id')->count());
+        foreach (['work_sessions', 'work_session_services', 'attendance_events', 'service_events', 'attendance_notes',
+            'attendance_revisions', 'attendance_reviews', 'early_attendance_requests', 'attendance_flags', 'sync_events', 'audit_logs', 'report_runs', 'report_deliveries'] as $table) {
             $this->assertDatabaseCount($table, 0);
         }
     }
@@ -64,7 +66,7 @@ class PresentationSeederTest extends TestCase
         $this->assertTrue(Hash::check('Changed123', $account->fresh()->password));
         $this->assertDatabaseCount('audit_logs', 0);
         $this->assertDatabaseCount('work_sessions', 0);
-        $this->assertDatabaseCount('service_confirmations', 0);
+        $this->assertDatabaseCount('service_events', 0);
         $this->assertSame('2026-11-24 04:00:00', now('Asia/Jakarta')->format('Y-m-d H:i:s'));
     }
 

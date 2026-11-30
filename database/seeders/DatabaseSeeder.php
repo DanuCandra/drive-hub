@@ -11,6 +11,6 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(PresentationSeeder::class);
+        $this->call(DevelopmentSeeder::class);
     }
 }

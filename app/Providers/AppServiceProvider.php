@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\AdminPermissions;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -25,10 +26,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        foreach (['attendance.view', 'attendance.edit', 'attendance.review'] as $ability) {
+        foreach (AdminPermissions::abilities() as $ability) {
             Gate::define($ability, fn (User $user): bool => $user->is_active && (
                 $user->role === 'it' || ($user->role === 'ga' && DB::table('role_permissions')
-                    ->where('role', 'ga')->where('ability', $ability)->exists())
+                    ->where('role', 'ga')->where('ability', $ability)->exists()
+                    && DB::table('role_permissions')->where('role', 'ga')
+                        ->where('ability', substr($ability, 0, strrpos($ability, '.')).'.view')->exists())
             ));
         }
         RateLimiter::for('drivehub-login', function (Request $request): array {

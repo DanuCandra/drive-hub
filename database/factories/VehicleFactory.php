@@ -13,14 +13,8 @@ class VehicleFactory extends Factory
     {
         return [
             'plate_number' => 'H '.fake()->unique()->numerify('####').' TS',
-            'name' => 'Toyota Avanza',
-            'vehicle_type' => 'MPV',
-            'is_active' => true,
+            'brand' => 'Toyota',
+            'model' => 'Avanza',
         ];
-    }
-
-    public function inactive(): static
-    {
-        return $this->state(fn (array $attributes): array => ['is_active' => false]);
     }
 }

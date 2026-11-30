@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Database\Seeders\PresentationAccountSeeder;
+use Database\Seeders\AccountSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use LogicException;
@@ -24,7 +24,7 @@ class PresentationAccountSeederTest extends TestCase
     #[DataProvider('roleAccounts')]
     public function test_each_role_can_log_in_with_the_requested_initial_password(string $nik, string $role): void
     {
-        $this->seed(PresentationAccountSeeder::class);
+        $this->seed(AccountSeeder::class);
 
         $this->postJson('/api/v1/auth/login', ['nik' => $nik, 'password' => '123'])
             ->assertOk()->assertJsonPath('data.role', $role)
@@ -47,11 +47,11 @@ class PresentationAccountSeederTest extends TestCase
 
     public function test_rerun_preserves_existing_password_name_and_status(): void
     {
-        $this->seed(PresentationAccountSeeder::class);
+        $this->seed(AccountSeeder::class);
         $driver = User::query()->where('nik', 'DRV001')->firstOrFail();
         $driver->forceFill(['name' => 'Nama Baru', 'password' => 'Changed123', 'is_active' => false])->save();
 
-        $this->seed(PresentationAccountSeeder::class);
+        $this->seed(AccountSeeder::class);
 
         $this->assertDatabaseCount('users', 39);
         $this->assertDatabaseCount('audit_logs', 0);
@@ -66,7 +66,7 @@ class PresentationAccountSeederTest extends TestCase
         $existing = User::factory()->driver()->create(['nik' => 'GA001']);
 
         try {
-            $this->seed(PresentationAccountSeeder::class);
+            $this->seed(AccountSeeder::class);
             $this->fail('Conflicting role must be rejected.');
         } catch (LogicException $exception) {
             $this->assertStringContainsString('GA001', $exception->getMessage());
@@ -82,7 +82,7 @@ class PresentationAccountSeederTest extends TestCase
         $this->app->instance('env', 'production');
 
         try {
-            $this->app->make(PresentationAccountSeeder::class)->run();
+            $this->app->make(AccountSeeder::class)->run();
             $this->fail('Production must be rejected.');
         } catch (LogicException $exception) {
             $this->assertStringContainsString('local or testing', $exception->getMessage());

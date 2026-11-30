@@ -33,6 +33,7 @@ class MasterDataController extends Controller
 
     public function index(Request $request, string $entity): AnonymousResourceCollection
     {
+        abort_unless($request->user()->can('master.'.$entity.'.view'), 403, 'Akses tidak diizinkan.');
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'], 'active' => ['nullable', 'boolean'],
             'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'between:1,100'],
@@ -73,6 +74,8 @@ class MasterDataController extends Controller
 
     public function show(Request $request, string $entity, string $record): MasterRecordResource
     {
+        abort_unless($request->user()->can('master.'.$entity.'.view'), 403, 'Akses tidak diizinkan.');
+
         return new MasterRecordResource($this->query($request, $entity)->findOrFail($record));
     }
 
@@ -90,6 +93,7 @@ class MasterDataController extends Controller
 
     private function query(Request $request, string $entity): Builder
     {
+        abort_if($entity === 'standards', 410, 'Kelola standar waktu melalui User.');
         abort_unless(isset(self::MODELS[$entity]), 404);
         $query = self::MODELS[$entity]::query();
         if ($entity === 'accounts' && $request->user()->role !== 'it') {
@@ -109,6 +113,7 @@ class MasterDataController extends Controller
 
     private function save(SaveMasterRecordRequest $request, string $entity, ?string $id): MasterRecordResource
     {
+        abort_if($entity === 'standards', 410, 'Kelola standar waktu melalui User.');
         try {
             $record = DB::transaction(function () use ($request, $entity, $id): Model {
                 User::query()->where('role', 'it')->orderBy('id')->lockForUpdate()->get(['id']);

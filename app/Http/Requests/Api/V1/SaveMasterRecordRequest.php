@@ -11,7 +11,7 @@ class SaveMasterRecordRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return in_array($this->user()?->role, ['ga', 'it'], true);
+        return $this->user()?->can('master.'.$this->route('entity').'.'.($this->isMethod('POST') ? 'create' : 'edit')) ?? false;
     }
 
     /** @return array<string, mixed> */

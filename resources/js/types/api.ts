@@ -9,6 +9,40 @@ export interface AuthAccount {
     is_active: boolean;
     must_change_password: boolean;
 }
+
+export interface AccountProfileVehicle {
+    id: ApiId;
+    plate_number: string;
+    brand: string;
+    model: string;
+}
+
+export interface AccountProfile {
+    role: AccountRole;
+    driver: {
+        id: ApiId;
+        default_vehicle: AccountProfileVehicle | null;
+        default_passengers: {
+            id: ApiId;
+            nik: string;
+            name: string;
+            origin_type: 'AST' | 'MESS';
+            mess_name: string | null;
+        }[];
+    } | null;
+    passenger: {
+        id: ApiId;
+        origin_type: 'AST' | 'MESS';
+        pickup_time: string | null;
+        mess: { id: ApiId; name: string } | null;
+        default_driver: {
+            id: ApiId;
+            nik: string;
+            name: string;
+            default_vehicle: AccountProfileVehicle | null;
+        } | null;
+    } | null;
+}
 export type ServiceOrigin = 'AST' | 'MESS';
 export type ServicePhase = 'departure' | 'return';
 

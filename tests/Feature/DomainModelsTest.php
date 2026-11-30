@@ -16,8 +16,7 @@ use App\Models\User;
 use App\Models\WorkSession;
 use App\Models\WorkSessionService;
 use Carbon\CarbonImmutable;
-use Database\Seeders\PresentationAccountSeeder;
-use Database\Seeders\PresentationOperationalSeeder;
+use Database\Seeders\DevelopmentSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use LogicException;
@@ -234,11 +233,12 @@ class DomainModelsTest extends TestCase
 
     public function test_presentation_operational_seed_creates_linked_masters_without_attendance(): void
     {
-        $this->seed([PresentationAccountSeeder::class, PresentationOperationalSeeder::class]);
+        $this->seed(DevelopmentSeeder::class);
 
         $driver = Driver::whereHas('user', fn ($query) => $query->where('nik', 'DRV001'))->sole();
-        $this->assertTrue($driver->defaultPassenger->defaultDriver->is($driver));
-        $this->assertCount(1, $driver->defaultPassenger->serviceStandards);
+        $passenger = Passenger::where('default_driver_id', $driver->id)->orderBy('id')->firstOrFail();
+        $this->assertTrue($passenger->defaultDriver->is($driver));
+        $this->assertCount(2, $passenger->serviceStandards);
         $this->assertSame(0, WorkSession::count());
     }
 
@@ -248,6 +248,6 @@ class DomainModelsTest extends TestCase
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('local or testing');
-        (new PresentationOperationalSeeder)->run();
+        (new DevelopmentSeeder)->run();
     }
 }

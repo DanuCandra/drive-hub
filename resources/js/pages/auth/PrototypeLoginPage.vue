@@ -8,7 +8,7 @@ import PasswordField from '@/components/app/PasswordField.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuthStore } from '@/stores/auth';
-import { allowedRedirect } from '@/lib/auth-navigation';
+import { isAdminDestination, signInDestination } from '@/lib/auth-navigation';
 import { apiErrors, apiMessage } from '@/services/http';
 import '../../../css/auth.css';
 const auth = useAuthStore();
@@ -36,7 +36,12 @@ async function signIn(): Promise<void> {
     try {
         await auth.signIn(nik.value, password.value);
         password.value = '';
-        await router.replace(allowedRedirect(route.query.next, auth.account!.role));
+        const destination = signInDestination(route.query.next, auth.account!.role);
+        if (isAdminDestination(destination)) {
+            window.location.assign(destination);
+            return;
+        }
+        await router.replace(destination);
     } catch (reason) {
         const fields = apiErrors(reason);
         nikError.value = fields.nik?.[0] ?? '';

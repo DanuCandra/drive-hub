@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
-import { House, Car, History, UserRound, ArrowLeft } from '@lucide/vue';
+import { House, History, UserRound, ArrowLeft } from '@lucide/vue';
 import AppBrand from '@/components/app/AppBrand.vue';
 import { useAuthStore } from '@/stores/auth';
 import { accountPath, authHome } from '@/lib/auth-navigation';
@@ -12,9 +12,6 @@ const account = computed(() => accountPath(auth.account?.role ?? 'driver'));
 const desktop = computed(() => ['ga', 'it'].includes(auth.account?.role ?? ''));
 const tabs = computed(() => [
     { label: 'Beranda', path: home.value, icon: House },
-    ...(auth.account?.role === 'driver'
-        ? [{ label: 'Layanan', path: home.value + '/service', icon: Car }]
-        : []),
     { label: 'Riwayat', path: home.value + '/history', icon: History },
     { label: 'Akun', path: account.value, icon: UserRound },
 ]);
@@ -25,6 +22,8 @@ const tabs = computed(() => [
         :class="{
             'auth-desktop-root': desktop,
             'auth-without-nav': desktop,
+            'portal-driver-home': auth.account?.role === 'driver' && route.meta.section === 'home',
+            'portal-user-home': auth.account?.role === 'user' && route.meta.section === 'home',
         }"
     >
         <a class="skip-link" href="#main-content">Lewati ke konten</a>
@@ -67,6 +66,9 @@ const tabs = computed(() => [
                     class="portal-nav-link"
                     :aria-current="
                         route.path === tab.path ||
+                        (auth.account?.role === 'driver' &&
+                            tab.path === home &&
+                            ['attendance', 'service'].includes(String(route.meta.section))) ||
                         (tab.path.endsWith('/history') && route.path.startsWith(tab.path + '/'))
                             ? 'page'
                             : undefined

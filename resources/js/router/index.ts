@@ -1,16 +1,21 @@
 import { nextTick } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
-import { allowedRedirect, authHome } from '@/lib/auth-navigation';
+import {
+    allowedRedirect,
+    authHome,
+    isAdminDestination,
+    signInDestination,
+} from '@/lib/auth-navigation';
 import type { AccountRole } from '@/types/api';
 export function safeDriverRedirect(value: unknown): string {
     return allowedRedirect(value, 'driver');
 }
 const portalChildren = [
-    { path: '', section: 'home', title: 'Layanan hari ini' },
-    { path: 'service', section: 'service', title: 'Layanan hari ini' },
+    { path: '', section: 'home', title: 'Beranda' },
+    { path: 'attendance', section: 'attendance', title: 'Absensi' },
+    { path: 'service', section: 'service', title: 'Layanan' },
     { path: 'history', section: 'history', title: 'Riwayat' },
-    { path: 'requests', section: 'requests', title: 'Permintaan jadwal' },
 ];
 const router = createRouter({
     history: createWebHistory(),
@@ -47,42 +52,31 @@ const router = createRouter({
                 },
             ],
         },
-        {
-            path: '/driver/design-system',
-            component: () => import('@/pages/driver/DesignSystemPage.vue'),
-            meta: { title: 'Preview desain', roles: ['driver'] },
-        },
         ...(['driver', 'user'] as const).map((role) => ({
             path: '/' + role,
             component: () => import('@/layouts/AuthenticatedLayout.vue'),
             meta: { roles: [role] },
             children: [
                 ...portalChildren
-                    .filter((item) =>
-                        role === 'user' ? item.path !== 'service' : item.path !== 'requests',
+                    .filter(
+                        (item) =>
+                            role === 'driver' || !['service', 'attendance'].includes(item.path),
                     )
-                    .map((item) => ({
-                        path: item.path,
-                        component:
-                            role === 'driver'
-                                ? () => import('@/pages/driver/DriverAttendancePage.vue')
-                                : item.section === 'requests'
-                                  ? () => import('@/pages/auth/PortalLandingPage.vue')
-                                  : () => import('@/pages/driver/UserAttendancePage.vue'),
-                        meta: {
-                            section: item.section,
-                            title:
-                                role === 'user' && item.section === 'home'
-                                    ? 'Layanan Anda'
-                                    : item.title,
-                        },
-                    })),
+                    .map((item) =>
+                        role === 'driver' && item.path === 'service'
+                            ? { path: item.path, redirect: '/driver' }
+                            : {
+                                  path: item.path,
+                                  component: () => import('@/pages/driver/MobilePortalPage.vue'),
+                                  meta: { section: item.section, title: item.title },
+                              },
+                    ),
                 ...(role === 'driver'
                     ? [
                           {
                               path: 'history/:sessionId',
                               name: 'driver-history-detail',
-                              component: () => import('@/pages/driver/DriverAttendancePage.vue'),
+                              component: () => import('@/pages/driver/MobilePortalPage.vue'),
                               meta: { section: 'history-detail', title: 'Detail layanan' },
                           },
                       ]
@@ -90,7 +84,7 @@ const router = createRouter({
                           {
                               path: 'history/:serviceId',
                               name: 'user-history-detail',
-                              component: () => import('@/pages/driver/UserAttendancePage.vue'),
+                              component: () => import('@/pages/driver/MobilePortalPage.vue'),
                               meta: { section: 'history-detail', title: 'Detail layanan' },
                           },
                       ]),
@@ -110,12 +104,21 @@ router.beforeEach(async (to) => {
     const roles = to.meta.roles as AccountRole[] | undefined;
     await auth.load(roles !== undefined);
     if (auth.status === 'error') return true;
+    function navigate(destination: string): string | false {
+        if (isAdminDestination(destination)) {
+            window.location.replace(destination);
+            return false;
+        }
+        return destination;
+    }
     if (roles) {
         if (!auth.account) return { name: 'login', query: { next: to.fullPath } };
-        if (!roles.includes(auth.account.role)) return authHome(auth.account.role);
+        if (!roles.includes(auth.account.role)) return navigate(authHome(auth.account.role));
     }
+    if (auth.account && (to.path === '/review' || to.path.startsWith('/review/')))
+        return navigate(allowedRedirect(to.fullPath, auth.account.role));
     if (to.name === 'login' && auth.account)
-        return allowedRedirect(to.query.next, auth.account.role);
+        return navigate(signInDestination(to.query.next, auth.account.role));
 });
 router.afterEach((to) => {
     document.title = String(to.meta.title ?? 'DriveHub') + ' · AST DriveHub';

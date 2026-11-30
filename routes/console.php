@@ -52,7 +52,7 @@ Artisan::command('drivehub:create-admin {--nik=} {--name=}', function (): int {
         $account->forceFill(['role' => 'it', 'is_active' => true])->save();
         AuditLog::create([
             'action' => 'auth.initial_admin_created', 'subject_type' => User::class,
-            'subject_id' => $account->getKey(), 'reason' => 'Initial IT account created through the console.',
+            'subject_id' => $account->getKey(), 'after_values' => ['nik' => $account->nik, 'role' => 'it'],
             'occurred_at' => now(),
         ]);
     });

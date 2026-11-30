@@ -7,9 +7,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['passenger_id', 'origin_type', 'version', 'pickup_time', 'timezone', 'outbound_minutes', 'return_minutes', 'is_active', 'created_by_user_id'])]
+#[Fillable(['passenger_id', 'outbound_minutes', 'return_minutes', 'created_by_user_id', 'updated_by_user_id'])]
 class ServiceStandard extends Model
 {
     /** @use HasFactory<ServiceStandardFactory> */
@@ -21,14 +20,11 @@ class ServiceStandard extends Model
     protected function casts(): array
     {
         return [
-            'version' => 'integer',
-            'outbound_minutes' => 'integer',
             'return_minutes' => 'integer',
-
-            'is_active' => 'boolean',
             'passenger_id' => 'integer',
-
+            'outbound_minutes' => 'integer',
             'created_by_user_id' => 'integer',
+            'updated_by_user_id' => 'integer',
             'created_at' => UtcDateTimeCast::class,
             'updated_at' => UtcDateTimeCast::class,
         ];
@@ -46,9 +42,9 @@ class ServiceStandard extends Model
         return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
-    /** @return HasMany<WorkSessionService, $this> */
-    public function services(): HasMany
+    /** @return BelongsTo<User, $this> */
+    public function updatedBy(): BelongsTo
     {
-        return $this->hasMany(WorkSessionService::class, 'service_standard_id');
+        return $this->belongsTo(User::class, 'updated_by_user_id');
     }
 }

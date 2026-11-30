@@ -49,12 +49,6 @@ class User extends Authenticatable
         return $this->hasOne(Passenger::class);
     }
 
-    /** @return HasMany<ServiceConfirmation, $this> */
-    public function confirmations(): HasMany
-    {
-        return $this->hasMany(ServiceConfirmation::class, 'confirmed_by_user_id');
-    }
-
     /** @return HasMany<AuditLog, $this> */
     public function auditLogs(): HasMany
     {

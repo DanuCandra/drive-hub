@@ -6,7 +6,13 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
     plugins: [
-        laravel({ input: ['resources/js/app.ts'], refresh: true }),
+        laravel({
+            input: ['resources/js/app.ts', 'resources/js/admin.js'],
+            assets: [
+                'resources/views/template/full-version/assets/img/illustrations/card-website-analytics-*.png',
+            ],
+            refresh: true,
+        }),
         vue({ template: { transformAssetUrls: { base: null, includeAbsolute: false } } }),
         tailwindcss(),
     ],

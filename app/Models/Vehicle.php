@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['plate_number', 'name', 'vehicle_type', 'is_active'])]
+#[Fillable(['plate_number', 'brand', 'model'])]
 class Vehicle extends Model
 {
     /** @use HasFactory<VehicleFactory> */
@@ -20,7 +20,6 @@ class Vehicle extends Model
     protected function casts(): array
     {
         return [
-            'is_active' => 'boolean',
             'created_at' => UtcDateTimeCast::class,
             'updated_at' => UtcDateTimeCast::class,
         ];

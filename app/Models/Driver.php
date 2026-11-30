@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['user_id', 'default_vehicle_id', 'default_origin_type', 'default_return_destination_type', 'default_passenger_id'])]
+#[Fillable(['user_id', 'default_vehicle_id'])]
 class Driver extends Model
 {
     /** @use HasFactory<DriverFactory> */
@@ -23,7 +23,6 @@ class Driver extends Model
         return [
             'user_id' => 'integer',
             'default_vehicle_id' => 'integer',
-            'default_passenger_id' => 'integer',
             'created_at' => UtcDateTimeCast::class,
             'updated_at' => UtcDateTimeCast::class,
         ];
@@ -39,12 +38,6 @@ class Driver extends Model
     public function defaultVehicle(): BelongsTo
     {
         return $this->belongsTo(Vehicle::class, 'default_vehicle_id');
-    }
-
-    /** @return BelongsTo<Passenger, $this> */
-    public function defaultPassenger(): BelongsTo
-    {
-        return $this->belongsTo(Passenger::class, 'default_passenger_id');
     }
 
     /** @return HasMany<Passenger, $this> */

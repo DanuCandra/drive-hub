@@ -79,7 +79,11 @@ class AuthenticationTest extends TestCase
     {
         $user = User::factory()->create(['role' => $role, 'is_active' => true]);
         $response = $this->actingAs($user)->get($path);
-        $response->assertStatus($allowed ? 200 : 403);
+        if ($allowed && str_starts_with($path, '/review/')) {
+            $response->assertRedirect('/admin/'.$role.'/account');
+        } else {
+            $response->assertStatus($allowed ? 200 : 403);
+        }
     }
 
     public static function rolePaths(): array

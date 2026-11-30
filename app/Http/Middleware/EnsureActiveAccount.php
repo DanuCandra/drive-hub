@@ -13,7 +13,9 @@ class EnsureActiveAccount
     public function handle(Request $request, Closure $next): Response
     {
         $actor = $request->user();
-        if (! $actor instanceof User || ! $actor->is_active || ! in_array($actor->role, User::ROLES, true)) {
+        $sessionRole = $request->session()->get('drivehub.auth_role');
+        if (! $actor instanceof User || ! $actor->is_active || ! in_array($actor->role, User::ROLES, true)
+            || ($sessionRole !== null && $sessionRole !== $actor->role)) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -22,6 +24,8 @@ class EnsureActiveAccount
                 ? response()->json(['message' => 'Sesi berakhir. Silakan masuk kembali.'], 401)
                 : redirect()->route('login');
         }
+
+        $request->session()->put('drivehub.auth_role', $actor->role);
 
         return $next($request);
     }

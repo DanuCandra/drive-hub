@@ -488,3 +488,14 @@
 .ds-preview .portal-inline-link:active {
     color: var(--ds-coral);
 }
+
+.ds-preview.portal-driver-home .portal-header,
+.ds-preview.portal-user-home .portal-header {
+    padding-top: calc(8px + env(safe-area-inset-top));
+    padding-bottom: 8px;
+}
+.ds-preview.portal-driver-home .portal-avatar,
+.ds-preview.portal-user-home .portal-avatar {
+    width: 44px;
+    height: 44px;
+}

@@ -23,7 +23,7 @@ class AttendanceRevisionFactory extends Factory
             'after_start_at' => now()->toImmutable(),
             'after_end_at' => null,
             'after_duration_minutes' => null,
-            'reason' => 'Waktu masuk ditetapkan berdasarkan pemeriksaan GA.',
+            'notes' => 'Waktu masuk ditetapkan berdasarkan pemeriksaan GA.',
             'evidence' => ['source' => 'driver_chronology'],
             'revised_at' => now()->toImmutable(),
         ];

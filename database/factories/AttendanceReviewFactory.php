@@ -19,7 +19,7 @@ class AttendanceReviewFactory extends Factory
             'action' => 'commented',
             'previous_status' => 'unreviewed',
             'new_status' => 'unreviewed',
-            'reason' => 'Perlu pemeriksaan bukti konfirmasi.',
+            'notes' => 'Perlu pemeriksaan bukti konfirmasi.',
             'reviewed_at' => now()->toImmutable(),
         ];
     }

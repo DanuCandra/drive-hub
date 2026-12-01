@@ -3,6 +3,8 @@
 namespace Database\Seeders;
 
 use App\Models\WorkSession;
+use App\ReturnAttendanceComparison;
+use App\ReturnAttendancePolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -197,9 +199,20 @@ class AttendanceScenarioSeeder extends Seeder
                 'early_approved' => 'early_attendance_approved',
                 default => 'accepted_as_reasonable',
             };
+            $comparisonSnapshot = null;
+            if ($case['code'] === 'reasonable_delay') {
+                $service = DB::table('work_session_services')->where('id', $returnServiceId)->first();
+                $comparisonSnapshot = app(ReturnAttendanceComparison::class)->evaluate(
+                    DB::table('work_sessions')->where('id', $sessionId)->first(), $service,
+                    DB::table('service_events')->where('work_session_service_id', $returnServiceId)->where('event_type', 'user_dropped_off')->first(),
+                    DB::table('attendance_events')->where('work_session_id', $sessionId)->where('event_type', 'clock_out')->first(),
+                    app(ReturnAttendancePolicy::class)->values($policy),
+                );
+            }
             DevelopmentSeeder::record('attendance_reviews', ['work_session_id' => $sessionId, 'action' => $action], [
                 'reviewed_by_user_id' => $staffId, 'previous_status' => 'needs_review', 'new_status' => 'reviewed',
                 'notes' => null, 'reviewed_at' => $this->utc($reviewedAt),
+                'comparison_snapshot' => $comparisonSnapshot === null ? null : json_encode($comparisonSnapshot, JSON_THROW_ON_ERROR),
             ], timestamps: false);
             DevelopmentSeeder::record('audit_logs', ['subject_type' => WorkSession::class, 'subject_id' => $sessionId, 'action' => 'attendance.'.$action], [
                 'actor_user_id' => $staffId, 'actor_role' => 'ga',

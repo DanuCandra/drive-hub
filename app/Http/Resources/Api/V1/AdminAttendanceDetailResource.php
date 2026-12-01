@@ -35,6 +35,9 @@ class AdminAttendanceDetailResource extends JsonResource
                 'recognized' => $this->times($session->recognized_start_at, $session->recognized_end_at, $session->recognized_duration_minutes),
             ],
             'return_comparison' => $this->resource['return_comparison'],
+            'review_actions' => $this->resource['review_actions'],
+            'correction_actions' => $this->resource['correction_actions'],
+            'reviews' => AdminAttendanceReviewResource::collection($this->resource['reviews'])->resolve($request),
             'timeline' => $timeline->all(),
             'services' => $services->values()->map(function (object $service) use ($serviceEvents): array {
                 $snapshot = $this->snapshot($service->selection_snapshot);

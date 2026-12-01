@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['driver_id', 'service_date', 'timezone', 'status', 'review_status', 'created_by_user_id', 'formula_version', 'calculated_start_at', 'calculated_end_at', 'calculated_duration_minutes', 'calculated_at', 'recognized_start_at', 'recognized_end_at', 'recognized_duration_minutes', 'lock_version'])]
+#[Fillable(['driver_id', 'service_date', 'timezone', 'status', 'review_status', 'created_by_user_id', 'calculated_start_at', 'calculated_end_at', 'calculated_duration_minutes', 'calculated_at', 'recognized_start_at', 'recognized_end_at', 'recognized_duration_minutes', 'lock_version'])]
 class WorkSession extends Model
 {
     /** @use HasFactory<WorkSessionFactory> */

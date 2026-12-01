@@ -1,11 +1,29 @@
-import { http, apiMessage } from './services/http';
+import { http, apiErrors, apiMessage } from './services/http';
 import { comparisonBadge, comparisonLabel, signedMinutes } from './admin-return-comparison';
 import { escapeTableText as escape } from './admin-datatables';
+import { initializeAttendanceCorrection } from './admin-attendance-correction';
 
 export async function initializeAttendanceDetail() {
     const root = document.getElementById('admin-attendance-detail');
     const refresh = document.getElementById('attendance-detail-refresh');
-    let request = null;
+    let request = null,
+        currentData = null,
+        saving = false,
+        decision = null;
+    const reviewRoot = document.getElementById('admin-attendance-review');
+    const reviewForm = document.getElementById('attendance-review-form');
+    const reviewSave = document.getElementById('attendance-review-save');
+    const reviewNotes = document.getElementById('attendance-review-notes');
+    const reviewError = document.getElementById('attendance-review-error');
+    const reviewReload = document.getElementById('attendance-review-reload');
+    const reviewModal = reviewRoot ? bootstrap.Modal.getOrCreateInstance(reviewRoot) : null;
+    const correction = initializeAttendanceCorrection(root, {
+        reload: load,
+        isBusy: () => saving,
+        onBusy: (busy) => {
+            refresh.disabled = busy;
+        },
+    });
     function visible(element, show) {
         element.hidden = !show;
         element.classList.toggle('d-none', !show);
@@ -175,7 +193,26 @@ export async function initializeAttendanceDetail() {
             <p class="text-body-secondary small mt-4 mb-0">${comparison.status === 'unavailable' || comparison.status === 'pending' || comparison.status === 'cancelled' ? escape(label) : comparison.deviation_minutes <= 0 ? 'Tidak melebihi standar.' : 'Batas lebih lambat: ' + escape(tolerance) + '.'}</p>`;
     }
     function render(data) {
+        currentData = data;
+        correction.render(data);
         renderComparison(data.return_comparison);
+        const accept = document.getElementById('attendance-accept');
+        const reopen = document.getElementById('attendance-reopen');
+        if (accept) visible(accept, data.review_actions.can_accept);
+        if (reopen) visible(reopen, data.review_actions.can_reopen);
+        if (accept)
+            visible(
+                document.getElementById('attendance-review-actions'),
+                data.review_actions.can_accept || data.review_actions.can_reopen,
+            );
+        document.getElementById('attendance-detail-reviews').innerHTML = data.reviews.length
+            ? data.reviews
+                  .map(
+                      (review, index) =>
+                          `<div class="${index ? 'border-top mt-4 pt-4' : ''}"><div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2"><span class="badge bg-label-${review.action === 'accepted_as_reasonable' ? 'success' : 'warning'}">${review.action === 'accepted_as_reasonable' ? 'Wajar' : 'Dibuka kembali'}</span><small class="text-body-secondary">${escape(dateTime(review.reviewed_at))}</small></div><span class="fw-medium">${escape(review.author || 'Akun tidak tersedia')}</span>${review.notes ? `<p class="text-break mb-0 mt-2">${multiline(review.notes)}</p>` : ''}</div>`,
+                  )
+                  .join('')
+            : empty('Belum ada pemeriksaan.');
         document.getElementById('attendance-detail-driver').textContent = data.driver.name;
         document.getElementById('attendance-detail-date').textContent =
             data.driver.nik +
@@ -207,6 +244,7 @@ export async function initializeAttendanceDetail() {
         );
     }
     async function load() {
+        if (saving || correction.isSaving()) return;
         request?.abort();
         const current = new AbortController();
         request = current;
@@ -235,6 +273,87 @@ export async function initializeAttendanceDetail() {
             }
         }
     }
+    function openReview(action) {
+        if (
+            saving ||
+            correction.isSaving() ||
+            !currentData ||
+            root.getAttribute('aria-busy') === 'true'
+        )
+            return;
+        if (
+            !(action === 'accepted_as_reasonable'
+                ? currentData.review_actions.can_accept
+                : currentData.review_actions.can_reopen)
+        )
+            return;
+        decision = { action, revision: currentData.review_actions.revision };
+        const title = action === 'accepted_as_reasonable' ? 'Tandai wajar' : 'Buka pemeriksaan';
+        document.getElementById('admin-attendance-review-title').textContent = title;
+        document.getElementById('attendance-review-description').textContent =
+            action === 'accepted_as_reasonable'
+                ? 'Jam absensi tetap.'
+                : 'Keputusan sebelumnya tetap tersimpan.';
+        reviewSave.textContent = title;
+        reviewSave.disabled = false;
+        reviewNotes.value = '';
+        visible(reviewError, false);
+        visible(reviewReload, false);
+        reviewModal.show();
+    }
+    document
+        .getElementById('attendance-accept')
+        ?.addEventListener('click', () => openReview('accepted_as_reasonable'));
+    document
+        .getElementById('attendance-reopen')
+        ?.addEventListener('click', () => openReview('reopened'));
+    reviewRoot?.addEventListener('hide.bs.modal', (event) => {
+        if (saving) event.preventDefault();
+    });
+    reviewReload?.addEventListener('click', () => {
+        reviewModal.hide();
+        load();
+    });
+    reviewForm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (saving || !decision || !reviewForm.reportValidity()) return;
+        saving = true;
+        reviewSave.disabled = true;
+        reviewSave.textContent = 'Menyimpan…';
+        reviewNotes.disabled = true;
+        refresh.disabled = true;
+        visible(reviewError, false);
+        try {
+            await http.get('/auth/csrf-cookie');
+            await http.post(root.dataset.reviewUrl, {
+                ...decision,
+                notes: reviewNotes.value.trim() || null,
+            });
+            const accepted = decision.action === 'accepted_as_reasonable';
+            saving = false;
+            reviewModal.hide();
+            await load();
+            const success = document.getElementById('attendance-review-success');
+            success.textContent = accepted
+                ? 'Ditandai wajar. Jam absensi tetap.'
+                : 'Pemeriksaan dibuka kembali.';
+            visible(success, true);
+        } catch (error) {
+            reviewError.textContent =
+                Object.values(apiErrors(error)).flat()[0] ?? apiMessage(error);
+            visible(reviewError, true);
+            const stale = error.response?.status === 409;
+            visible(reviewReload, stale);
+            reviewSave.disabled = stale;
+        } finally {
+            saving = false;
+            reviewSave.textContent =
+                decision.action === 'accepted_as_reasonable' ? 'Tandai wajar' : 'Buka pemeriksaan';
+            reviewNotes.disabled = false;
+            if (reviewReload.hidden) reviewSave.disabled = false;
+            refresh.disabled = false;
+        }
+    });
     refresh.addEventListener('click', load);
     document.getElementById('attendance-detail-retry').addEventListener('click', load);
     window.addEventListener('drivehub:return-policy-updated', load);

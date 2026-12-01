@@ -3,7 +3,9 @@
 use App\Http\Controllers\Api\V1\AccountProfileController;
 use App\Http\Controllers\Api\V1\AdminAccountController;
 use App\Http\Controllers\Api\V1\AdminAttendanceController;
+use App\Http\Controllers\Api\V1\AdminAttendanceCorrectionController;
 use App\Http\Controllers\Api\V1\AdminAttendanceDetailController;
+use App\Http\Controllers\Api\V1\AdminAttendanceReviewController;
 use App\Http\Controllers\Api\V1\AdminOverviewController;
 use App\Http\Controllers\Api\V1\ApiStatusController;
 use App\Http\Controllers\Api\V1\AuthSessionController;
@@ -81,6 +83,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('drivers', [AdminAttendanceController::class, 'drivers'])->name('drivers');
         Route::get('/', [AdminAttendanceController::class, 'index'])->name('index');
         Route::get('{attendance}', AdminAttendanceDetailController::class)->whereNumber('attendance')->name('show');
+        Route::post('{attendance}/reviews', [AdminAttendanceReviewController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('reviews.store');
+        Route::post('{attendance}/corrections', [AdminAttendanceCorrectionController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('corrections.store');
     });
     Route::get('admin/overview', AdminOverviewController::class)
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.overview');

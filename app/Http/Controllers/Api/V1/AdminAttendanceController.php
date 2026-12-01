@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\ListAdminAttendanceRequest;
 use App\Http\Resources\Api\V1\AdminAttendanceResource;
 use App\ReturnAttendanceComparison;
 use App\ReturnAttendancePolicy;
+use App\ReturnAttendanceReview;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class AdminAttendanceController extends Controller
 {
-    public function index(ListAdminAttendanceRequest $request, ReturnAttendanceComparison $comparison, ReturnAttendancePolicy $policy): JsonResponse
+    public function index(ListAdminAttendanceRequest $request, ReturnAttendanceComparison $comparison, ReturnAttendancePolicy $policy, ReturnAttendanceReview $reviews): JsonResponse
     {
         $filters = $request->validated();
         $query = DB::table('work_sessions as w')
@@ -47,8 +48,11 @@ class AdminAttendanceController extends Controller
             ->paginate((int) ($filters['per_page'] ?? 10));
 
         $limits = $policy->values();
-        $page->getCollection()->each(function (object $record) use ($comparison, $limits): void {
-            $record->return_comparison = $comparison->fromRow($record, $limits);
+        $latestIds = DB::table('attendance_reviews')->whereIn('work_session_id', $page->getCollection()->pluck('id'))
+            ->whereNotNull('comparison_snapshot')->whereIn('action', ['accepted_as_reasonable', 'reopened'])->selectRaw('MAX(id)')->groupBy('work_session_id');
+        $latest = $reviews->query()->whereIn('r.id', $latestIds)->get()->keyBy('work_session_id');
+        $page->getCollection()->each(function (object $record) use ($comparison, $limits, $reviews, $latest): void {
+            $record->return_comparison = $reviews->decorate($comparison->fromRow($record, $limits), $latest->get($record->id));
         });
 
         return response()->json([

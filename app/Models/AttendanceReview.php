@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['work_session_id', 'reviewed_by_user_id', 'action', 'previous_status', 'new_status', 'reason', 'reviewed_at'])]
+#[Fillable(['work_session_id', 'reviewed_by_user_id', 'action', 'previous_status', 'new_status', 'notes', 'comparison_snapshot', 'reviewed_at'])]
 class AttendanceReview extends RecordedModel
 {
     /** @use HasFactory<AttendanceReviewFactory> */
@@ -17,6 +17,7 @@ class AttendanceReview extends RecordedModel
     protected function casts(): array
     {
         return [
+            'comparison_snapshot' => 'array',
             'reviewed_at' => UtcDateTimeCast::class,
             'work_session_id' => 'integer',
             'reviewed_by_user_id' => 'integer',

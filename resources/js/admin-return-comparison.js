@@ -1,6 +1,7 @@
 import { escapeTableText as escape } from './admin-datatables';
 
 export function comparisonLabel(comparison) {
+    if (comparison?.status === 'late' && comparison?.reviewed) return ['Wajar', 'success'];
     const reasons = {
         missing_clock_out: 'Absen Pulang belum tercatat',
         missing_dropoff: 'Konfirmasi turun belum ada',

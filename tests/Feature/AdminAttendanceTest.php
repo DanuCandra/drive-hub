@@ -102,7 +102,7 @@ class AdminAttendanceTest extends TestCase
         $driver = Driver::factory()->create();
         $id = $this->createWorkSession($driver, '2026-11-30', 'completed', ['recognized_start_at' => '2026-11-29 22:30:00', 'recognized_end_at' => '2026-11-30 17:00:59', 'recognized_duration_minutes' => 1110]);
         $location = Location::factory()->create(['name' => 'Nama master baru']);
-        foreach (['clock_in' => ['2026-11-29 22:15:00', ['name' => 'AST awal']], 'clock_out' => ['2026-11-30 17:00:59', ['location' => ['name' => 'MESS tujuan']]]] as $type => [$time, $snapshot]) {
+        foreach (['clock_in' => ['2026-11-29 22:15:00', ['name' => 'AST awal']], 'clock_out' => ['2026-11-30 17:00:59', ['status' => 'inside', 'location' => ['name' => 'MESS tujuan']]]] as $type => [$time, $snapshot]) {
             DB::table('attendance_events')->insert([
                 'work_session_id' => $id, 'recorded_by_user_id' => $driver->user_id, 'event_type' => $type,
                 'location_id' => $location->id, 'idempotency_key' => (string) Str::uuid(), 'recorded_at' => $time,
@@ -117,6 +117,7 @@ class AdminAttendanceTest extends TestCase
             ->assertJsonPath('data.0.start_at', '2026-11-29T22:30:00.000000Z')->assertJsonPath('data.0.clock_in_at', '2026-11-29T22:15:00.000000Z')
             ->assertJsonPath('data.0.end_at', '2026-11-30T17:00:59.000000Z')->assertJsonPath('data.0.duration_minutes', 1110)
             ->assertJsonPath('data.0.clock_in_location', 'AST awal')->assertJsonPath('data.0.clock_out_location', 'MESS tujuan')
+            ->assertJsonPath('data.0.clock_out_location_status', 'inside')
             ->assertJsonMissingPath('data.0.latitude')->assertJsonMissingPath('data.0.password');
         $this->getJson('/api/v1/admin/attendance?date_from=2026-12-01&date_to=2026-12-01')->assertJsonCount(0, 'data');
         $this->assertDatabaseCount('attendance_events', 2);

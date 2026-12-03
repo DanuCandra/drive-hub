@@ -26,7 +26,7 @@ class AttendanceCorrectionTest extends TestCase
     private function scenario(string $nik = 'DRV004'): int
     {
         $this->seed(ScenarioSeeder::class);
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => 10]);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => 10]);
         $this->actingAs(User::where('nik', 'IT001')->firstOrFail());
 
         return (int) DB::table('work_sessions as w')->join('drivers as d', 'd.id', '=', 'w.driver_id')->join('users as u', 'u.id', '=', 'd.user_id')->where('u.nik', $nik)->value('w.id');

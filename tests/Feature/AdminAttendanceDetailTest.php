@@ -63,7 +63,7 @@ class AdminAttendanceDetailTest extends TestCase
         $sessionBefore = DB::table('work_sessions')->find($id);
         $auditCount = DB::table('audit_logs')->count();
         $this->get('/admin/it/attendance/'.$id)->assertOk()->assertViewIs('admin.workspace')
-            ->assertSee('id="admin-attendance-detail"', false)->assertSee('Timeline')->assertSee('btn btn-outline-primary', false)
+            ->assertSee('id="admin-attendance-detail"', false)->assertSee('Riwayat aktivitas')->assertSee('btn btn-outline-primary', false)
             ->assertDontSee('id="app"', false);
         $response = $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('data.driver.nik', 'DRV001')->assertJsonPath('data.service_date', '2026-11-29')

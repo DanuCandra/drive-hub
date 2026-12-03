@@ -12,8 +12,8 @@ test('each authenticated role has its own portal and account path', () => {
     assert.equal(authHome('user'), '/user');
     assert.equal(authHome('ga'), '/admin/ga');
     assert.equal(authHome('it'), '/admin/it');
-    assert.equal(accountPath('driver'), '/driver/account');
-    assert.equal(accountPath('user'), '/user/account');
+    assert.equal(accountPath('driver'), '/driver/akun');
+    assert.equal(accountPath('user'), '/user/akun');
     assert.equal(accountPath('ga'), '/admin/ga/account');
     assert.equal(accountPath('it'), '/admin/it/account');
 });

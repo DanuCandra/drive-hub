@@ -16,7 +16,6 @@ Disepakati melalui percakapan proyek pada 26 November 2026. Dokumen ini menyimpa
 - Login, portal Driver, dan portal User tetap Vue 3 SPA.
 - Dashboard IT/GA menggunakan Laravel Blade; data operasionalnya melalui API.
 - Dashboard memakai markup, kelas CSS, komponen, dan script asli Vuexy pada `resources/views/template/full-version`. Pertahankan Public Sans, Tabler, ukuran, spacing, radius, dan perilaku komponen; sesuaikan identitas AST dan warna yang disepakati. Sidebar navy solid, menu aktif biru solid.
-- Impeccable dan UI UX Pro Max diterapkan bersama pada pekerjaan UI dengan tetap mengikuti template/identitas yang dipilih pemilik proyek.
 - Antarmuka ringkas berbahasa Indonesia, tanpa label dummy/demo/prototype atau petunjuk berulang. Menu/fitur yang belum terhubung tidak boleh menampilkan keberhasilan atau data operasional rekaan.
 - Pemeriksaan browser hanya melalui browser bawaan ChatGPT. Gunakan viewport utama yang relevan; hindari screenshot berulang tanpa kebutuhan.
 - Business Trip, pengemasan Android, serta fitur tambahan yang belum dibahas memerlukan lingkup terpisah.

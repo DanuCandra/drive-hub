@@ -75,8 +75,9 @@ class PortalOverviewController extends Controller
                 'planned_departure_at' => $snapshot['expected_departure_at'] ?? null,
                 'drive_in_at' => $this->timestamp($evidence->get('drive_in')?->recorded_at),
                 'boarded_at' => $this->timestamp($evidence->get('user_boarded')?->recorded_at),
+                'boarding_exception_approved_at' => $this->timestamp($service->boarding_exception_approved_at),
                 'can_confirm_boarding' => $actor->role === 'user' && $service->phase === 'departure' && $service->session_status === 'open'
-                    && $evidence->has('drive_in') && ! $evidence->has('user_boarded')
+                    && $evidence->has('drive_in') && ! $evidence->has('user_boarded') && $service->boarding_exception_approved_at === null
                     && CarbonImmutable::parse($evidence->get('drive_in')->recorded_at, 'UTC')->lessThanOrEqualTo(now('UTC'))
                     && $attendanceEvents->get($service->work_session_id, collect())->contains('event_type', 'clock_in')
                     && ! $attendanceEvents->get($service->work_session_id, collect())->contains('event_type', 'clock_out'),
@@ -93,7 +94,7 @@ class PortalOverviewController extends Controller
             ];
         })->values()->all();
         if ($actor->role === 'user') {
-            $projection = collect($projection)->sortBy(fn (array $service): int => ($service['phase'] === 'departure' ? $service['boarded_at'] : $service['dropped_off_at']) === null ? 0 : 1)->values()->all();
+            $projection = collect($projection)->sortBy(fn (array $service): int => ($service['boarded_at'] ?? $service['boarding_exception_approved_at'] ?? $service['dropped_off_at']) === null ? 0 : 1)->values()->all();
         }
 
         return (new PortalOverviewResource([
@@ -114,7 +115,8 @@ class PortalOverviewController extends Controller
             ->join('drivers as d', 'd.id', '=', 'w.driver_id')
             ->join('users as driver', 'driver.id', '=', 'd.user_id')
             ->join('vehicles as v', 'v.id', '=', 's.vehicle_id')
-            ->select(['s.id', 's.work_session_id', 's.phase', 's.origin_type', 's.selection_snapshot', 's.expected_pickup_at', 'w.service_date', 'w.status as session_status', 'u.name as user_name', 'driver.name as driver_name', 'v.plate_number']);
+            ->leftJoin('boarding_exceptions as approval', 'approval.work_session_service_id', '=', 's.id')
+            ->select(['s.id', 's.work_session_id', 's.phase', 's.origin_type', 's.selection_snapshot', 's.expected_pickup_at', 'w.service_date', 'w.status as session_status', 'u.name as user_name', 'driver.name as driver_name', 'v.plate_number', 'approval.approved_at as boarding_exception_approved_at']);
     }
 
     /** @return array<string, mixed>|null */

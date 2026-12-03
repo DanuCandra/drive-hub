@@ -36,6 +36,9 @@ class ClockOutTest extends TestCase
     /** @return array{Driver, string, string, Location} */
     private function ready(string $origin = 'AST', bool $dropoff = true): array
     {
+        if ($origin === 'MESS') {
+            $this->travelTo('2026-11-30 05:45:00 Asia/Jakarta');
+        }
         $driver = Driver::factory()->create();
         $passenger = $origin === 'MESS' ? Passenger::factory()->mess()->create() : Passenger::factory()->create();
         $site = Location::factory()->create(['latitude' => 0, 'longitude' => 0, 'type' => $origin, 'clock_in_time' => $origin === 'MESS' ? '06:00:00' : '05:30:00']);

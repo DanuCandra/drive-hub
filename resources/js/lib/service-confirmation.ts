@@ -23,7 +23,9 @@ export function canConfirmService(service: PortalService): boolean {
     return (
         !!service.drive_in_at &&
         (service.phase === 'departure'
-            ? !service.boarded_at && service.can_confirm_boarding === true
+            ? !service.boarded_at &&
+              !service.boarding_exception_approved_at &&
+              service.can_confirm_boarding === true
             : !service.dropped_off_at && service.can_confirm_dropoff === true)
     );
 }
@@ -33,6 +35,7 @@ export function serviceConfirmationIdentity(service: PortalService): string {
         service.phase,
         service.drive_in_at,
         service.boarded_at,
+        service.boarding_exception_approved_at,
         service.dropped_off_at,
         service.can_confirm_dropoff,
         service.can_confirm_boarding,

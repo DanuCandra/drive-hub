@@ -19,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 
 class LocationController extends Controller
 {
+    private const AUDIT_FIELDS = ['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters', 'clock_in_time', 'clock_in_window_minutes', 'return_late_tolerance_minutes', 'timezone'];
+
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('master.locations.view'), 403, 'Akses tidak diizinkan.');
@@ -68,15 +70,15 @@ class LocationController extends Controller
                 if ($id && $request->validated('type') !== 'MESS' && $location->passengers()->exists()) {
                     throw ValidationException::withMessages(['type' => 'Lokasi ini masih digunakan sebagai MESS User. Sesuaikan User terlebih dahulu.']);
                 }
-                $before = $id ? $location->only(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters', 'clock_in_time', 'timezone']) : null;
-                $location->fill($request->safe()->only(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters']));
+                $before = $id ? $location->only(self::AUDIT_FIELDS) : null;
+                $location->fill($request->safe()->only(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters', 'clock_in_window_minutes', 'return_late_tolerance_minutes']));
                 $location->clock_in_time = $request->validated('clock_in_time').':00';
                 if (! $id) {
                     $location->timezone = 'Asia/Jakarta';
                     $location->created_by_user_id = $request->user()->id;
                 }
                 $location->save();
-                $this->audit($request, $location, $id ? 'updated' : 'created', $before, $location->only(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters', 'clock_in_time', 'timezone']));
+                $this->audit($request, $location, $id ? 'updated' : 'created', $before, $location->only(self::AUDIT_FIELDS));
 
                 return $location;
             }, 3);
@@ -96,7 +98,7 @@ class LocationController extends Controller
                 $this->authorizeMutation($request, 'delete');
                 $record = Location::lockForUpdate()->findOrFail($location);
                 $this->checkRevision($request, $record);
-                $before = $record->only(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters', 'clock_in_time', 'timezone']);
+                $before = $record->only(self::AUDIT_FIELDS);
                 $record->delete();
                 $this->audit($request, $record, 'deleted', $before, null);
             }, 3);

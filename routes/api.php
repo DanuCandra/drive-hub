@@ -5,7 +5,10 @@ use App\Http\Controllers\Api\V1\AdminAccountController;
 use App\Http\Controllers\Api\V1\AdminAttendanceController;
 use App\Http\Controllers\Api\V1\AdminAttendanceCorrectionController;
 use App\Http\Controllers\Api\V1\AdminAttendanceDetailController;
+use App\Http\Controllers\Api\V1\AdminAttendanceReportController;
 use App\Http\Controllers\Api\V1\AdminAttendanceReviewController;
+use App\Http\Controllers\Api\V1\AdminBoardingExceptionController;
+use App\Http\Controllers\Api\V1\AdminEarlyAttendanceController;
 use App\Http\Controllers\Api\V1\AdminOverviewController;
 use App\Http\Controllers\Api\V1\ApiStatusController;
 use App\Http\Controllers\Api\V1\AuthSessionController;
@@ -21,8 +24,8 @@ use App\Http\Controllers\Api\V1\MasterDataController;
 use App\Http\Controllers\Api\V1\PassengerMasterController;
 use App\Http\Controllers\Api\V1\PassengerStandardController;
 use App\Http\Controllers\Api\V1\PasswordController;
+use App\Http\Controllers\Api\V1\PortalHistoryController;
 use App\Http\Controllers\Api\V1\PortalOverviewController;
-use App\Http\Controllers\Api\V1\ReturnAttendancePolicyController;
 use App\Http\Controllers\Api\V1\ReturnDriveInController;
 use App\Http\Controllers\Api\V1\ReturnOptionsController;
 use App\Http\Controllers\Api\V1\RolePermissionController;
@@ -75,19 +78,22 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::put('/{account}', [AdminAccountController::class, 'update'])->whereNumber('account')->name('update');
         Route::delete('/{account}', [AdminAccountController::class, 'destroy'])->whereNumber('account')->name('destroy');
     });
-    Route::prefix('admin/return-policy')->name('admin.return-policy.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
-        Route::get('/', [ReturnAttendancePolicyController::class, 'show'])->name('show');
-        Route::put('/', [ReturnAttendancePolicyController::class, 'update'])->name('update');
-    });
     Route::prefix('admin/attendance')->name('admin.attendance.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
         Route::get('drivers', [AdminAttendanceController::class, 'drivers'])->name('drivers');
         Route::get('/', [AdminAttendanceController::class, 'index'])->name('index');
         Route::get('{attendance}', AdminAttendanceDetailController::class)->whereNumber('attendance')->name('show');
         Route::post('{attendance}/reviews', [AdminAttendanceReviewController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('reviews.store');
         Route::post('{attendance}/corrections', [AdminAttendanceCorrectionController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('corrections.store');
+        Route::post('{attendance}/early-review', [AdminEarlyAttendanceController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('early-review.store');
+        Route::post('{attendance}/boarding-exception', [AdminBoardingExceptionController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('boarding-exception.store');
     });
     Route::get('admin/overview', AdminOverviewController::class)
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.overview');
+    Route::get('admin/reports/attendance/{period}', AdminAttendanceReportController::class)
+        ->whereIn('period', ['daily', 'monthly'])
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.reports.attendance');
+    Route::get('admin/reports/attendance/detail/{attendance}', [AdminAttendanceReportController::class, 'show'])
+        ->whereNumber('attendance')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.reports.attendance.show');
     Route::get('status', ApiStatusController::class)->name('status');
     Route::post('portal/sessions/{session}/notes', DriverNoteController::class)
         ->whereNumber('session')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.sessions.notes');
@@ -107,10 +113,14 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         ->whereNumber('session')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.clock-out');
     Route::post('portal/clock-in', ClockInController::class)
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.clock-in');
+    Route::post('portal/early-clock-in', [ClockInController::class, 'early'])
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.early-clock-in');
     Route::post('portal/location-check', LocationCheckController::class)
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.location-check');
     Route::get('portal/overview', PortalOverviewController::class)
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver,user'])->name('portal.overview');
+    Route::get('portal/history', PortalHistoryController::class)
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver,user'])->name('portal.history');
     Route::prefix('attendance')->middleware(['web', 'auth:web', 'account.active', 'auth.session'])->group(function (): void {
         Route::any('{legacy?}', function (): never {
             abort(410, 'Alur absensi lama tidak tersedia. Muat ulang aplikasi.');

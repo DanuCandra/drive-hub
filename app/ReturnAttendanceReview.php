@@ -4,6 +4,7 @@ namespace App;
 
 use App\Http\Resources\Api\V1\AdminAttendanceReviewResource;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ReturnAttendanceReview
@@ -13,6 +14,23 @@ class ReturnAttendanceReview
         return DB::table('attendance_reviews as r')->leftJoin('users as u', 'u.id', '=', 'r.reviewed_by_user_id')
             ->whereNotNull('r.comparison_snapshot')->whereIn('r.action', ['accepted_as_reasonable', 'reopened'])
             ->select(['r.*', 'u.name as author_name'])->orderByDesc('r.id');
+    }
+
+    /** @param Collection<int, object> $sessions */
+    public function decorateRows(Collection $sessions, ReturnAttendanceComparison $comparison): void
+    {
+        if ($sessions->isEmpty()) {
+            return;
+        }
+
+        $locations = $comparison->locations();
+        $latestIds = DB::table('attendance_reviews')->whereIn('work_session_id', $sessions->pluck('id'))
+            ->whereNotNull('comparison_snapshot')->whereIn('action', ['accepted_as_reasonable', 'reopened'])
+            ->selectRaw('MAX(id)')->groupBy('work_session_id');
+        $latest = $this->query()->whereIn('r.id', $latestIds)->get()->keyBy('work_session_id');
+        foreach ($sessions as $session) {
+            $session->return_comparison = $this->decorate($comparison->fromRow($session, $locations), $latest->get($session->id));
+        }
     }
 
     /** @param array<string, mixed> $comparison

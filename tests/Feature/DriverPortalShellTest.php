@@ -8,7 +8,7 @@ use Tests\TestCase;
 class DriverPortalShellTest extends TestCase
 {
     #[DataProvider('frontendPaths')]
-    public function test_entry_points_do_not_expose_protected_portals_to_guests(string $path): void
+    public function test_entry_points_do_not_expose_protected_portals_to_guests(string $path, bool $resume = false): void
     {
         $this->withoutVite();
         config([
@@ -21,19 +21,21 @@ class DriverPortalShellTest extends TestCase
         if ($path === '/login') {
             $response->assertOk()->assertViewIs('app')->assertSee('<div id="app"></div>', false);
         } else {
-            $response->assertRedirect('/login');
+            $response->assertRedirect(route('login', $resume ? ['next' => $path] : []));
         }
     }
 
-    /** @return array<string, array{string}> */
+    /** @return array<string, array{0: string, 1?: bool}> */
     public static function frontendPaths(): array
     {
         return [
             'login' => ['/login'],
             'portal' => ['/driver'],
-            'deep link' => ['/driver/account'],
+            'legacy driver account link' => ['/driver/account', true],
+            'legacy driver service link' => ['/driver/service', true],
             'user portal' => ['/user'],
-            'user deep link' => ['/user/service'],
+            'user deep link' => ['/user/service', true],
+            'legacy history link with query' => ['/user/history?month=2026-12', true],
             'review portal' => ['/review'],
             'review deep link' => ['/review/history'],
         ];

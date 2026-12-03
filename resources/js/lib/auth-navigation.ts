@@ -3,11 +3,7 @@ export function authHome(role: AccountRole): string {
     return role === 'driver' ? '/driver' : role === 'user' ? '/user' : '/admin/' + role;
 }
 export function accountPath(role: AccountRole): string {
-    return role === 'driver'
-        ? '/driver/account'
-        : role === 'user'
-          ? '/user/account'
-          : '/admin/' + role + '/account';
+    return authHome(role) + (role === 'driver' || role === 'user' ? '/akun' : '/account');
 }
 export function allowedRedirect(
     value: unknown,

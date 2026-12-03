@@ -2,6 +2,7 @@ import { nextTick } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import {
+    accountPath,
     allowedRedirect,
     authHome,
     isAdminDestination,
@@ -11,12 +12,6 @@ import type { AccountRole } from '@/types/api';
 export function safeDriverRedirect(value: unknown): string {
     return allowedRedirect(value, 'driver');
 }
-const portalChildren = [
-    { path: '', section: 'home', title: 'Beranda' },
-    { path: 'attendance', section: 'attendance', title: 'Absensi' },
-    { path: 'service', section: 'service', title: 'Layanan' },
-    { path: 'history', section: 'history', title: 'Riwayat' },
-];
 const router = createRouter({
     history: createWebHistory(),
     scrollBehavior: () => ({ top: 0 }),
@@ -25,7 +20,7 @@ const router = createRouter({
         {
             path: '/login',
             name: 'login',
-            component: () => import('@/pages/auth/PrototypeLoginPage.vue'),
+            component: () => import('@/pages/auth/DriveHubLoginPage.vue'),
             meta: { title: 'Masuk' },
         },
         {
@@ -52,48 +47,55 @@ const router = createRouter({
                 },
             ],
         },
-        ...(['driver', 'user'] as const).map((role) => ({
-            path: '/' + role,
-            component: () => import('@/layouts/AuthenticatedLayout.vue'),
-            meta: { roles: [role] },
+        ...(['driver', 'user'] as const).map((portal) => ({
+            path: authHome(portal),
+            component: () => import('@/UiMobileApp.vue'),
+            meta: { roles: [portal], portal, livePortal: true },
             children: [
-                ...portalChildren
-                    .filter(
-                        (item) =>
-                            role === 'driver' || !['service', 'attendance'].includes(item.path),
-                    )
-                    .map((item) =>
-                        role === 'driver' && item.path === 'service'
-                            ? { path: item.path, redirect: '/driver' }
-                            : {
-                                  path: item.path,
-                                  component: () => import('@/pages/driver/MobilePortalPage.vue'),
-                                  meta: { section: item.section, title: item.title },
-                              },
-                    ),
-                ...(role === 'driver'
+                {
+                    path: '',
+                    name: `${portal}-live-home`,
+                    component:
+                        portal === 'driver'
+                            ? () => import('@/pages/ui-mobile/UiMobileDriverLiveHome.vue')
+                            : () => import('@/pages/ui-mobile/UiMobileUserLiveHome.vue'),
+                    meta: { section: 'home', title: 'Beranda' },
+                },
+                ...(portal === 'driver'
                     ? [
                           {
-                              path: 'history/:sessionId',
-                              name: 'driver-history-detail',
-                              component: () => import('@/pages/driver/MobilePortalPage.vue'),
-                              meta: { section: 'history-detail', title: 'Detail layanan' },
+                              path: 'layanan',
+                              name: 'driver-live-service',
+                              component: () =>
+                                  import('@/pages/ui-mobile/UiMobileDriverLiveService.vue'),
+                              meta: { section: 'service', title: 'Layanan' },
                           },
+                          { path: 'attendance', redirect: authHome('driver') },
+                          { path: 'service', redirect: '/driver/layanan' },
                       ]
-                    : [
-                          {
-                              path: 'history/:serviceId',
-                              name: 'user-history-detail',
-                              component: () => import('@/pages/driver/MobilePortalPage.vue'),
-                              meta: { section: 'history-detail', title: 'Detail layanan' },
-                          },
-                      ]),
+                    : []),
                 {
-                    path: 'account',
-                    component: () => import('@/pages/auth/AccountSettingsPage.vue'),
+                    path: 'riwayat',
+                    name: `${portal}-live-history`,
+                    component: () => import('@/pages/ui-mobile/UiMobileLiveHistoryPage.vue'),
+                    props: { portal },
+                    meta: { section: 'history', title: 'Riwayat' },
+                },
+                {
+                    path: 'akun',
+                    name: `${portal}-live-account`,
+                    component: () => import('@/pages/ui-mobile/UiMobileAccountPage.vue'),
+                    props: { portal, live: true },
                     meta: { section: 'account', title: 'Akun' },
                 },
-                { path: ':pathMatch(.*)*', redirect: '/' + role },
+                { path: 'beranda', redirect: authHome(portal) },
+                { path: 'account', redirect: accountPath(portal) },
+                {
+                    path: portal === 'driver' ? 'history/:sessionId?' : 'history/:serviceId?',
+                    name: `${portal}-history-detail`,
+                    redirect: `/${portal}/riwayat`,
+                },
+                { path: ':pathMatch(.*)*', redirect: authHome(portal) },
             ],
         })),
         { path: '/:pathMatch(.*)*', redirect: '/login' },
@@ -122,6 +124,12 @@ router.beforeEach(async (to) => {
 });
 router.afterEach((to) => {
     document.title = String(to.meta.title ?? 'DriveHub') + ' · AST DriveHub';
+    document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute(
+            'content',
+            to.name === 'login' || to.meta.livePortal ? '#164e4a' : '#183153',
+        );
     void nextTick(() => document.getElementById('main-content')?.focus({ preventScroll: true }));
 });
 export default router;

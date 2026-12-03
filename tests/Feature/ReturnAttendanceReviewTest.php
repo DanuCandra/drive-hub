@@ -26,7 +26,7 @@ class ReturnAttendanceReviewTest extends TestCase
     private function scenario(string $nik = 'DRV004', ?int $limit = 10): int
     {
         $this->seed(ScenarioSeeder::class);
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => $limit]);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => $limit]);
         $this->actingAs(User::where('nik', 'IT001')->firstOrFail());
 
         return (int) DB::table('work_sessions as w')->join('drivers as d', 'd.id', '=', 'w.driver_id')->join('users as u', 'u.id', '=', 'd.user_id')->where('u.nik', $nik)->value('w.id');
@@ -113,9 +113,9 @@ class ReturnAttendanceReviewTest extends TestCase
             $this->postJson('/api/v1/admin/attendance/'.$id.'/reviews', $this->input($id))->assertUnprocessable();
         }
         DB::table('work_sessions')->where('id', $id)->update(['status' => 'completed']);
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => null]);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => null]);
         $this->postJson('/api/v1/admin/attendance/'.$id.'/reviews', $this->input($id))->assertUnprocessable();
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => 10]);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => 10]);
         DB::table('attendance_events')->where('work_session_id', $id)->where('event_type', 'clock_out')->update(['location_id' => null]);
         $this->postJson('/api/v1/admin/attendance/'.$id.'/reviews', $this->input($id))->assertUnprocessable();
         $this->assertDatabaseCount('attendance_reviews', $count);
@@ -138,7 +138,7 @@ class ReturnAttendanceReviewTest extends TestCase
     {
         $id = $this->scenario();
         $input = $this->input($id);
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => 5]);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => 5]);
         $this->postJson('/api/v1/admin/attendance/'.$id.'/reviews', $input)->assertConflict()->assertJsonPath('message', 'Data pemeriksaan telah berubah. Muat ulang sebelum menyimpan.');
         $input = $this->input($id);
         DB::table('work_sessions')->where('id', $id)->increment('lock_version');
@@ -149,9 +149,9 @@ class ReturnAttendanceReviewTest extends TestCase
     {
         $id = $this->scenario();
         $this->postJson('/api/v1/admin/attendance/'.$id.'/reviews', $this->input($id))->assertCreated();
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => 30]);
-        $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonPath('data.return_comparison.status', 'within')->assertJsonPath('data.return_comparison.reviewed', true)->assertJsonPath('data.return_comparison.late_tolerance_minutes', 30);
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => 0]);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => 30]);
+        $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonPath('data.return_comparison.status', 'within')->assertJsonPath('data.return_comparison.reviewed', true)->assertJsonPath('data.return_comparison.tolerance_minutes', 30);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => 0]);
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonPath('data.return_comparison.status', 'late')->assertJsonPath('data.return_comparison.needs_attention', false)->assertJsonPath('data.return_comparison.deviation_minutes', 30)->assertJsonCount(1, 'data.reviews');
     }
 

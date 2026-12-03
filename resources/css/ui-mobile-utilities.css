@@ -1,0 +1,17 @@
+@import 'tailwindcss' source(none);
+@source '../js/UiMobileApp.vue';
+@source '../js/pages/ui-mobile';
+@source '../js/components/app/AppBrand.vue';
+@source '../js/components/app/UiMobileLink.vue';
+@source '../js/components/app/UiMobileSheet.vue';
+@source '../js/components/app/UiMobileButton.vue';
+@source '../js/components/app/UiMobileField.vue';
+@source '../js/components/app/UiMobilePicker.vue';
+@source '../js/components/app/UiMobileState.vue';
+@source '../js/components/app/UiMobileStatus.vue';
+@source '../js/components/app/UiMobileNavigation.vue';
+@source '../js/components/app/UiMobilePortalPicker.vue';
+
+@theme {
+    --color-muted-foreground: #61716f;
+}

@@ -12,6 +12,10 @@ export async function initializePassengers() {
     const canCreate = root.dataset.canCreate === 'true',
         canEdit = root.dataset.canEdit === 'true',
         canDelete = root.dataset.canDelete === 'true';
+    const canViewStandards = root.dataset.canStandards === 'true';
+    const canCreateStandards = root.dataset.standardsCreate === 'true';
+    const canEditStandards = root.dataset.standardsEdit === 'true';
+    const canDeleteStandards = root.dataset.standardsDelete === 'true';
     const form = document.getElementById('passenger-editor-form'),
         editorElement = document.getElementById('passenger-editor'),
         deleteElement = document.getElementById('passenger-delete');
@@ -20,6 +24,8 @@ export async function initializePassengers() {
         mess = document.getElementById('passenger-mess'),
         origin = document.getElementById('passenger-origin'),
         pickup = document.getElementById('passenger-time');
+    const standardFields = document.getElementById('passenger-standard-fields');
+    const standardInputs = [...(standardFields?.querySelectorAll('input') ?? [])];
     const editor = bootstrap.Modal.getOrCreateInstance(editorElement, {
             backdrop: 'static',
             keyboard: false,
@@ -96,13 +102,33 @@ export async function initializePassengers() {
     setupSelect(account, root.dataset.optionsUrl, 'Pilih akun User');
     setupSelect(vehicle, root.dataset.driversUrl, 'Pilih Driver');
     setupSelect(mess, root.dataset.messUrl, 'Pilih MESS');
-    function syncMess() {
+    function canChangeDuration(input, passenger) {
+        return passenger?.standard?.[input.name] == null
+            ? canCreateStandards
+            : canEditStandards || canDeleteStandards;
+    }
+    function canEditUser(passenger) {
+        return (
+            canEdit ||
+            (canViewStandards &&
+                passenger.default_origin_type === 'AST' &&
+                standardInputs.some((input) => canChangeDuration(input, passenger)))
+        );
+    }
+    function syncOriginFields() {
         visible(document.getElementById('passenger-mess-field'), origin.value === 'MESS');
         mess.disabled = origin.value !== 'MESS' || (!!selected && !canEdit);
+        if (standardFields) {
+            const showStandards = origin.value === 'AST' && (!!selected || canCreateStandards);
+            visible(standardFields, showStandards);
+            standardInputs.forEach((input) => {
+                input.disabled = !showStandards || !canChangeDuration(input, selected);
+            });
+        }
     }
     origin.addEventListener('change', () => {
         if (origin.value === 'AST') setSelection(mess, null, '');
-        syncMess();
+        syncOriginFields();
     });
     function setSelection(element, id, text) {
         element.replaceChildren(new Option('', ''));
@@ -123,14 +149,15 @@ export async function initializePassengers() {
         if (busy) return;
         selected = passenger;
         clearErrors();
-        const readonly = !!passenger && !canEdit;
+        const readonly = !!passenger && !canEditUser(passenger);
+        const profileReadonly = !!passenger && !canEdit;
         document.getElementById('passenger-editor-title').textContent = passenger
             ? readonly
                 ? 'Detail User'
                 : 'Edit User'
             : 'Tambah User';
         account.disabled = !!passenger;
-        vehicle.disabled = readonly;
+        vehicle.disabled = profileReadonly;
         setSelection(
             account,
             passenger?.user_id,
@@ -139,11 +166,12 @@ export async function initializePassengers() {
         const assigned = passenger?.default_driver;
         setSelection(vehicle, assigned?.id, assigned ? assigned.name + ' - ' + assigned.nik : '');
         origin.value = passenger?.default_origin_type ?? 'AST';
-        origin.disabled = readonly;
+        origin.disabled = profileReadonly;
         pickup.value = passenger?.pickup_time ?? '';
-        pickup.disabled = readonly;
+        pickup.disabled = profileReadonly;
         setSelection(mess, passenger?.mess_location?.id, passenger?.mess_location?.name ?? '');
-        syncMess();
+        standardInputs.forEach((input) => (input.value = passenger?.standard?.[input.name] ?? ''));
+        syncOriginFields();
         visible(document.getElementById('passenger-save'), !readonly);
         document.getElementById('passenger-cancel').textContent = readonly ? 'Tutup' : 'Batal';
         const accountsLink = document.getElementById('passenger-accounts-link');
@@ -257,6 +285,23 @@ export async function initializePassengers() {
                         : '<span class="text-body-secondary">Belum diatur</span>';
                 },
             },
+            ...['outbound_minutes', 'return_minutes'].map((field) => ({
+                data: null,
+                visible: canViewStandards,
+                responsivePriority: 1,
+                className: 'text-nowrap',
+                orderable: false,
+                searchable: false,
+                render: (_value, type, passenger) => {
+                    const duration = passenger.standard?.[field];
+                    if (type !== 'display') return duration ?? '';
+                    if (passenger.default_origin_type === 'MESS')
+                        return '<span class="text-body-secondary">—</span>';
+                    return duration == null
+                        ? '<span class="text-body-secondary">Belum diatur</span>'
+                        : `<span class="fw-medium text-heading">${escape(duration)}</span> <small class="text-body-secondary">menit</small>`;
+                },
+            })),
             {
                 data: null,
                 className: 'all',
@@ -264,7 +309,7 @@ export async function initializePassengers() {
                 searchable: false,
                 render: (value, type, passenger) =>
                     type === 'display'
-                        ? `<div class="d-flex align-items-center gap-1">${root.dataset.canStandards === 'true' ? `<a class="btn btn-sm btn-label-primary text-nowrap me-2" href="${escape(root.dataset.standardsUrl.replace('__id__', encodeURIComponent(passenger.id)))}" aria-label="Standar waktu ${escape(passenger.nik)}"><i class="icon-base ti tabler-clock icon-18px me-2" aria-hidden="true"></i>Standar waktu</a>` : ''}${action(passenger, canEdit ? 'Edit' : 'Detail', canEdit ? 'edit' : 'eye', 'edit')}${canDelete ? action(passenger, 'Hapus', 'trash', 'delete') : ''}</div>`
+                        ? `<div class="d-flex align-items-center gap-1">${action(passenger, canEditUser(passenger) ? 'Edit' : 'Detail', canEditUser(passenger) ? 'edit' : 'eye', 'edit')}${canDelete ? action(passenger, 'Hapus', 'trash', 'delete') : ''}</div>`
                         : '',
             },
         ],
@@ -291,7 +336,7 @@ export async function initializePassengers() {
             vehicle.disabled = !!selected && !canEdit;
             origin.disabled = !!selected && !canEdit;
             pickup.disabled = !!selected && !canEdit;
-            syncMess();
+            syncOriginFields();
         }
     }
     root.addEventListener('click', (event) => {
@@ -310,23 +355,56 @@ export async function initializePassengers() {
     });
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (busy || (selected ? !canEdit : !canCreate)) return;
+        if (busy || (selected ? !canEditUser(selected) : !canCreate)) return;
         clearErrors();
+        const changedStandards = standardInputs.filter(
+            (input) =>
+                !input.disabled && input.value !== String(selected?.standard?.[input.name] ?? ''),
+        );
+        const invalidStandard = standardInputs.find(
+            (input) => !input.disabled && !input.validity.valid,
+        );
+        if (invalidStandard) {
+            invalidStandard.reportValidity();
+            return;
+        }
+        const standardValues = Object.fromEntries(
+            changedStandards.map((input) => [input.name, input.value || null]),
+        );
         const values = {
             default_driver_id: vehicle.value || null,
             default_origin_type: origin.value,
             mess_location_id: origin.value === 'MESS' ? mess.value || null : null,
             pickup_time: pickup.value || null,
         };
-        if (selected) values.revision = selected.revision;
-        else values.user_id = account.value;
+        if (selected) {
+            values.revision = selected.revision;
+            if (changedStandards.length) values.standard_revision = selected.standard.revision;
+            if (!canEdit && !changedStandards.length) return;
+        } else values.user_id = account.value;
         setBusy(true, editorElement);
         document.getElementById('passenger-save').textContent = 'Menyimpan…';
         let invalid;
         try {
             await http.get('/auth/csrf-cookie');
-            if (selected) await http.put(root.dataset.url + '/' + selected.id, values);
-            else await http.post(root.dataset.url, values);
+            if (selected && !canEdit) {
+                await http.put(
+                    root.dataset.standardsUrl.replace('__id__', encodeURIComponent(selected.id)),
+                    {
+                        ...Object.fromEntries(
+                            standardInputs.map((input) => [input.name, input.value || null]),
+                        ),
+                        revision: selected.standard.revision,
+                    },
+                );
+            } else if (selected) {
+                await http.put(root.dataset.url + '/' + selected.id, {
+                    ...values,
+                    ...standardValues,
+                });
+            } else {
+                await http.post(root.dataset.url, { ...values, ...standardValues });
+            }
             editor.hide();
             message(document.getElementById('passenger-feedback'), 'User disimpan.');
             await reload();
@@ -345,7 +423,11 @@ export async function initializePassengers() {
         } finally {
             setBusy(false, editorElement);
             document.getElementById('passenger-save').textContent = 'Simpan';
-            if (invalid && !invalid.disabled) $(invalid).select2('open');
+            if (invalid && !invalid.disabled) {
+                if (invalid.classList.contains('select2-hidden-accessible'))
+                    $(invalid).select2('open');
+                else invalid.focus();
+            }
         }
     });
     document.getElementById('passenger-delete-confirm').addEventListener('click', async () => {

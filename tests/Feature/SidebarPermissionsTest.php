@@ -111,7 +111,8 @@ class SidebarPermissionsTest extends TestCase
         $this->assertCount(2, $matches);
         $this->assertStringContainsString('/admin/ga/vehicles', $matches[1]);
         $this->assertStringContainsString('/admin/ga/account', $matches[1]);
-        foreach (['accounts', 'drivers', 'access', 'reports', 'audit', 'settings'] as $section) {
+        $this->assertStringContainsString('/admin/ga/reports', $matches[1]);
+        foreach (['accounts', 'drivers', 'access', 'audit', 'settings'] as $section) {
             $this->assertStringNotContainsString('/admin/ga/'.$section.'"', $matches[1]);
         }
     }

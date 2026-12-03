@@ -16,11 +16,19 @@ export async function initializeLocationEditor() {
         'name',
         'type',
         'clock_in_time',
+        'clock_in_window_minutes',
+        'return_late_tolerance_minutes',
         'radius_meters',
         'latitude',
         'longitude',
     ];
     const input = (key) => form.elements.namedItem(key);
+    function describeReturnTolerance() {
+        document.getElementById('location-return-tolerance-help').textContent =
+            input('type').value === 'MESS'
+                ? 'Jeda sejak User turun sampai Driver absen di MESS ini.'
+                : 'Tambahan waktu yang diperbolehkan setelah target tiba di AST ini.';
+    }
     const L = window.leaFlet ?? window.L;
     let data = null,
         busy = false,
@@ -181,8 +189,14 @@ export async function initializeLocationEditor() {
             for (const key of fields)
                 input(key).value =
                     data?.[key] ??
-                    { type: 'AST', clock_in_time: '05:30', radius_meters: 150 }[key] ??
+                    {
+                        type: 'AST',
+                        clock_in_time: '05:30',
+                        clock_in_window_minutes: 15,
+                        radius_meters: 150,
+                    }[key] ??
                     '';
+            describeReturnTolerance();
             baseline = JSON.stringify(values());
             dirty = false;
             clearErrors();
@@ -205,6 +219,7 @@ export async function initializeLocationEditor() {
     input('type').addEventListener('change', () => {
         if (readOnly) return;
         input('clock_in_time').value = input('type').value === 'AST' ? '05:30' : '06:00';
+        describeReturnTolerance();
         track();
     });
     for (const key of ['latitude', 'longitude'])

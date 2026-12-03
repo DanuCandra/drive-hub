@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Driver;
 use App\Models\Location;
 use App\Models\Passenger;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,7 +19,7 @@ class AdminWorkspaceController extends Controller
         return $this->workspace($request, $role, $section);
     }
 
-    /** @param array{locationEditor?:array{mode:string,id:?string},standardPassengerId?:string,attendanceDetailId?:string} $extra */
+    /** @param array{locationEditor?:array{mode:string,id:?string},standardPassengerId?:string,attendanceDetailId?:string,reportDetailId?:string,monthlyReportDriver?:Driver} $extra */
     private function workspace(Request $request, string $role, string $section, array $extra = []): Response|RedirectResponse
     {
         $actor = $request->user();
@@ -35,7 +36,7 @@ class AdminWorkspaceController extends Controller
             'users' => ['label' => 'User', 'icon' => 'users', 'group' => 'master', 'ability' => 'master.passengers.view', 'enabled' => true],
             'vehicles' => ['label' => 'Kendaraan', 'icon' => 'car', 'group' => 'master', 'ability' => 'master.vehicles.view', 'enabled' => true],
             'locations' => ['label' => 'Lokasi', 'icon' => 'location', 'group' => 'master', 'ability' => 'master.locations.view', 'enabled' => true],
-            'reports' => ['label' => 'Laporan', 'icon' => 'chart', 'group' => 'report', 'ability' => 'reports.view'],
+            'reports' => ['label' => 'Laporan', 'icon' => 'chart', 'group' => 'report', 'ability' => 'reports.view', 'enabled' => true],
             'access' => ['label' => 'Role & Hak Akses', 'icon' => 'shield', 'group' => 'system', 'ability' => 'access.view', 'enabled' => true],
             'audit' => ['label' => 'Audit Log', 'icon' => 'activity', 'group' => 'system', 'ability' => 'audit.view'],
             'settings' => ['label' => 'Pengaturan', 'icon' => 'settings', 'group' => 'system', 'ability' => 'settings.view'],
@@ -57,7 +58,12 @@ class AdminWorkspaceController extends Controller
             ...$extra,
             'role' => $role,
             'section' => $section,
-            'page' => isset($extra['attendanceDetailId']) ? array_replace($sections->get($section), ['label' => 'Detail absensi']) : $sections->get($section),
+            'page' => array_replace($sections->get($section), match (true) {
+                isset($extra['attendanceDetailId']) => ['label' => 'Detail absensi'],
+                isset($extra['reportDetailId']) => ['label' => 'Detail laporan harian'],
+                isset($extra['monthlyReportDriver']) => ['label' => 'Detail rekap bulanan'],
+                default => [],
+            }),
             'navigation' => $sections,
             'profile' => [
                 'name' => $actor->name, 'initials' => $initials,
@@ -104,6 +110,22 @@ class AdminWorkspaceController extends Controller
         abort_unless(DB::table('work_sessions')->where('id', $attendance)->exists(), 404);
 
         return $this->workspace($request, $role, 'attendance', ['attendanceDetailId' => $attendance]);
+    }
+
+    public function reportDetail(Request $request, string $role, string $attendance): Response|RedirectResponse
+    {
+        abort_unless($request->user()->role === $role && $request->user()->can('reports.view'), 403);
+        abort_unless(DB::table('work_sessions')->where('id', $attendance)->whereIn('status', ['open', 'completed'])->exists(), 404);
+
+        return $this->workspace($request, $role, 'reports', ['reportDetailId' => $attendance]);
+    }
+
+    public function monthlyReportDetail(Request $request, string $role, string $driver): Response|RedirectResponse
+    {
+        abort_unless($request->user()->role === $role && $request->user()->can('reports.view'), 403);
+        $monthlyReportDriver = Driver::with('user:id,name,nik')->findOrFail($driver);
+
+        return $this->workspace($request, $role, 'reports', ['monthlyReportDriver' => $monthlyReportDriver]);
     }
 
     public function legacy(Request $request, ?string $path = null): RedirectResponse

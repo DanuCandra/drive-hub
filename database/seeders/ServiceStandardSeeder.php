@@ -12,11 +12,6 @@ class ServiceStandardSeeder extends Seeder
         DevelopmentSeeder::ensureAllowed();
         $staffId = DevelopmentSeeder::id('users', ['nik' => 'IT001']);
 
-        DevelopmentSeeder::record('attendance_policies', ['code' => 'DEFAULT'], [
-            'return_late_tolerance_minutes' => null,
-            'updated_by_user_id' => $staffId,
-        ]);
-
         foreach (DevelopmentSeeder::PASSENGERS as $passenger) {
             $passengerId = DevelopmentSeeder::id('passengers', ['user_id' => DevelopmentSeeder::id('users', ['nik' => $passenger['nik']])]);
             $profile = DB::table('passengers')->find($passengerId);

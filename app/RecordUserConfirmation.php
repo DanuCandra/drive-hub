@@ -49,6 +49,7 @@ class RecordUserConfirmation
                 abort_unless($attendance->contains('clock_in') && ! $attendance->contains('clock_out'), 409, 'Sesi absensi tidak tersedia untuk konfirmasi.');
                 $events = DB::table('service_events')->where('work_session_service_id', $selected->id)->get()->keyBy('event_type');
                 abort_if($events->has($eventType), 409, 'Konfirmasi '.$verb.' sudah tercatat. Perbarui beranda.');
+                abort_if($phase === 'departure' && DB::table('boarding_exceptions')->where('work_session_service_id', $selected->id)->exists(), 409, 'Berangkat sudah disahkan GA/IT. Perbarui beranda.');
                 $driveIn = $events->get('drive_in');
                 abort_unless($driveIn, 409, 'Drive In layanan belum tercatat.');
                 $recordedAt = CarbonImmutable::now('UTC');

@@ -35,9 +35,9 @@ class AdminAttendanceDetailResource extends JsonResource
                 'recognized' => $this->times($session->recognized_start_at, $session->recognized_end_at, $session->recognized_duration_minutes),
             ],
             'return_comparison' => $this->resource['return_comparison'],
-            'review_actions' => $this->resource['review_actions'],
-            'correction_actions' => $this->resource['correction_actions'],
+            'early_request' => $this->resource['early_request'],
             'reviews' => AdminAttendanceReviewResource::collection($this->resource['reviews'])->resolve($request),
+            ...array_intersect_key($this->resource, array_flip(['review_actions', 'boarding_exception_actions', 'early_actions', 'correction_actions'])),
             'timeline' => $timeline->all(),
             'services' => $services->values()->map(function (object $service) use ($serviceEvents): array {
                 $snapshot = $this->snapshot($service->selection_snapshot);
@@ -45,13 +45,19 @@ class AdminAttendanceDetailResource extends JsonResource
 
                 return [
                     'id' => (string) $service->id, 'phase' => $service->phase, 'origin_type' => $service->origin_type,
-                    'user' => ['name' => $snapshot['user_name'] ?? $service->user_name, 'nik' => $snapshot['user_nik'] ?? $service->user_nik],
+                    'user' => ['name' => $snapshot['user_name'] ?? $service->user_name, ...(($this->resource['include_gps'] ?? true) ? ['nik' => $snapshot['user_nik'] ?? $service->user_nik] : [])],
                     'vehicle' => ['plate_number' => $snapshot['plate_number'] ?? $service->plate_number, 'brand' => $snapshot['brand'] ?? $service->brand, 'model' => $snapshot['model'] ?? $service->model],
                     'mess_name' => $snapshot['mess_name'] ?? null,
                     'pickup_at' => $this->timestamp($service->expected_pickup_at),
                     'planned_departure_at' => $snapshot['expected_departure_at'] ?? null,
                     'drive_in_at' => $this->timestamp($events->get('drive_in')?->recorded_at),
                     'boarded_at' => $this->timestamp($events->get('user_boarded')?->recorded_at),
+                    'boarding_exception' => $service->boarding_exception_id === null ? null : [
+                        'id' => (string) $service->boarding_exception_id,
+                        'approved_at' => $this->timestamp($service->approved_at),
+                        'approved_by' => $service->approved_by,
+                        'reason' => $service->approval_reason,
+                    ],
                     'dropped_off_at' => $this->timestamp($events->get('user_dropped_off')?->recorded_at),
                 ];
             })->all(),
@@ -87,11 +93,13 @@ class AdminAttendanceDetailResource extends JsonResource
             'recorded_offline' => (bool) $event->recorded_offline,
             'location_name' => $snapshot['location']['name'] ?? $snapshot['name'] ?? null,
             'location_status' => $snapshot['status'] ?? ($isAttendance && $event->location_id !== null ? 'inside' : null),
-            'gps' => $event->latitude !== null && $event->longitude !== null ? [
-                'latitude' => (float) $event->latitude, 'longitude' => (float) $event->longitude,
-                'accuracy_meters' => $event->accuracy_meters === null ? null : (float) $event->accuracy_meters,
-                'captured_at' => $this->timestamp($event->location_captured_at),
-            ] : null,
+            ...(($this->resource['include_gps'] ?? true) ? [
+                'gps' => $event->latitude !== null && $event->longitude !== null ? [
+                    'latitude' => (float) $event->latitude, 'longitude' => (float) $event->longitude,
+                    'accuracy_meters' => $event->accuracy_meters === null ? null : (float) $event->accuracy_meters,
+                    'captured_at' => $this->timestamp($event->location_captured_at),
+                ] : null,
+            ] : []),
         ];
     }
 

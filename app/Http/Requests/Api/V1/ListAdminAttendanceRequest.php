@@ -27,6 +27,7 @@ class ListAdminAttendanceRequest extends FormRequest
             'date_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'driver_id' => ['nullable', 'integer', 'min:1', 'exists:drivers,id'],
             'status' => ['nullable', 'in:open,completed,cancelled'],
+            'early_status' => ['nullable', 'in:pending,approved,rejected'],
             'q' => ['nullable', 'string', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'in:10,25,50,100'],

@@ -1,6 +1,14 @@
 <x-admin.layout :role="$role" :section="$section" :page="$page" :navigation="$navigation" :profile="$profile" :date="$date">
     @if ($section === 'overview')
         @include('admin.overview')
+    @elseif ($section === 'reports')
+        @if (isset($reportDetailId))
+            @include('admin.attendance-report-detail')
+        @elseif (isset($monthlyReportDriver))
+            @include('admin.attendance-report-monthly-detail')
+        @else
+            @include('admin.attendance-report')
+        @endif
     @elseif ($section === 'attendance')
         @isset($attendanceDetailId)
             @include('admin.attendance-detail')

@@ -7,7 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class AdminOverviewResource extends JsonResource
 {
-    /** @return array{drivers: int, users: int, vehicles: int, locations: int, updated_at: string} */
+    /** @return array{drivers: int, users: int, vehicles: int, locations: int, updated_at: string, operations: ?array<string, mixed>} */
     public function toArray(Request $request): array
     {
         return [
@@ -16,6 +16,7 @@ class AdminOverviewResource extends JsonResource
             'vehicles' => (int) $this->resource['vehicles'],
             'locations' => (int) $this->resource['locations'],
             'updated_at' => $this->resource['updated_at'],
+            'operations' => $this->resource['operations'],
         ];
     }
 }

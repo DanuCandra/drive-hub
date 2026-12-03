@@ -6,6 +6,7 @@ use App\Http\Resources\Api\V1\PassengerMasterResource;
 use App\Models\Driver;
 use App\Models\Location;
 use App\Models\Passenger;
+use App\Models\ServiceStandard;
 use App\Models\User;
 use Database\Seeders\ScenarioSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -67,6 +68,60 @@ class PassengerMasterTest extends TestCase
         $this->postJson('/api/v1/master/passengers', $this->values(['user_id' => $account->id, 'mess_location_id' => Location::factory()->mess()->create()->id, 'is_active' => true]))->assertUnprocessable()->assertJsonValidationErrors(['mess_location_id', 'is_active']);
         $this->postJson('/api/v1/master/passengers', $this->values(['user_id' => User::factory()->driver()->create()->id]))->assertUnprocessable()->assertJsonValidationErrors('user_id');
         $this->postJson('/api/v1/master/passengers', $this->values(['user_id' => $account->id, 'default_driver_id' => 999999, 'pickup_time' => '25:00']))->assertUnprocessable()->assertJsonValidationErrors(['default_driver_id', 'pickup_time']);
+    }
+
+    public function test_ast_standards_can_be_saved_with_the_user_and_are_listed_directly(): void
+    {
+        $this->actingAs(User::factory()->it()->create());
+        $account = User::factory()->passenger()->create();
+        $url = '/api/v1/master/passengers';
+
+        $created = $this->postJson($url, $this->values(['user_id' => $account->id, 'outbound_minutes' => 25, 'return_minutes' => 30]))
+            ->assertCreated()->json('data');
+        $this->assertDatabaseHas('service_standards', ['passenger_id' => $created['id'], 'outbound_minutes' => 25, 'return_minutes' => 30]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'master.standards.created']);
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.standard.outbound_minutes', 25)
+            ->assertJsonPath('data.0.standard.return_minutes', 30);
+
+        $change = $this->values(['revision' => $created['revision'], 'standard_revision' => $created['standard']['revision'], 'return_minutes' => 35]);
+        $profileUrl = $url.'/'.$created['id'];
+        $this->putJson($profileUrl, $change)->assertOk()
+            ->assertJsonPath('data.standard.outbound_minutes', 25)
+            ->assertJsonPath('data.standard.return_minutes', 35);
+        $this->putJson($profileUrl, $change)->assertConflict();
+    }
+
+    public function test_user_creation_rolls_back_when_ga_cannot_create_the_requested_standard(): void
+    {
+        foreach (['master.passengers.view', 'master.passengers.create', 'master.standards.view'] as $ability) {
+            DB::table('role_permissions')->insert(['role' => 'ga', 'ability' => $ability]);
+        }
+        $this->actingAs(User::factory()->ga()->create());
+        $account = User::factory()->passenger()->create();
+
+        $this->postJson('/api/v1/master/passengers', $this->values(['user_id' => $account->id, 'outbound_minutes' => 25]))->assertForbidden();
+        $this->assertDatabaseMissing('passengers', ['user_id' => $account->id]);
+        $this->assertDatabaseCount('service_standards', 0);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'master.passengers.created']);
+    }
+
+    public function test_mess_rejects_ast_durations_and_list_respects_standard_read_permissions(): void
+    {
+        $actor = User::factory()->ga()->create();
+        foreach (['master.passengers.view', 'master.passengers.create'] as $ability) {
+            DB::table('role_permissions')->insert(['role' => 'ga', 'ability' => $ability]);
+        }
+        ServiceStandard::factory()->create();
+        $this->actingAs($actor);
+
+        $this->getJson('/api/v1/master/passengers')->assertOk()->assertJsonMissingPath('data.0.standard');
+        $this->postJson('/api/v1/master/passengers', $this->values([
+            'user_id' => User::factory()->passenger()->create()->id,
+            'default_origin_type' => 'MESS',
+            'mess_location_id' => Location::factory()->mess()->create()->id,
+            'return_minutes' => 30,
+        ]))->assertUnprocessable()->assertJsonValidationErrors('return_minutes');
     }
 
     public function test_options_search_and_duplicate_accounts(): void

@@ -1,7 +1,8 @@
 import { http, apiErrors, apiMessage } from './services/http';
-import { comparisonBadge, comparisonLabel, signedMinutes } from './admin-return-comparison';
+import { comparisonBadge, comparisonSummary } from './admin-return-comparison';
 import { escapeTableText as escape } from './admin-datatables';
 import { initializeAttendanceCorrection } from './admin-attendance-correction';
+import { initializeEarlyAttendance } from './admin-early-attendance';
 
 export async function initializeAttendanceDetail() {
     const root = document.getElementById('admin-attendance-detail');
@@ -19,7 +20,7 @@ export async function initializeAttendanceDetail() {
     const reviewModal = reviewRoot ? bootstrap.Modal.getOrCreateInstance(reviewRoot) : null;
     const correction = initializeAttendanceCorrection(root, {
         reload: load,
-        isBusy: () => saving,
+        isBusy: () => saving || early.isSaving(),
         onBusy: (busy) => {
             refresh.disabled = busy;
         },
@@ -28,6 +29,13 @@ export async function initializeAttendanceDetail() {
         element.hidden = !show;
         element.classList.toggle('d-none', !show);
     }
+    const early = initializeEarlyAttendance(root, {
+        reload: load,
+        isBusy: () => saving || correction.isSaving(),
+        onBusy: (busy) => {
+            refresh.disabled = busy;
+        },
+    });
     const empty = (message) => `<p class="text-body-secondary mb-0">${escape(message)}</p>`;
     const phase = (value) => (value === 'return' ? 'Pulang' : 'Berangkat');
     function dateTime(value) {
@@ -49,7 +57,7 @@ export async function initializeAttendanceDetail() {
         return minutes === null ? '—' : `${Math.floor(minutes / 60)} jam ${minutes % 60} menit`;
     }
     const multiline = (value) => escape(value).replace(/\r?\n/g, '<br>');
-    function timeCell(value) {
+    function timeCell(value, serviceDate) {
         if (!value) return '<span class="text-body-secondary">—</span>';
         const date = new Date(value);
         const time = new Intl.DateTimeFormat('id-ID', {
@@ -61,26 +69,52 @@ export async function initializeAttendanceDetail() {
         })
             .format(date)
             .replaceAll('.', ':');
-        const day = new Intl.DateTimeFormat('id-ID', {
-            timeZone: 'Asia/Jakarta',
-            dateStyle: 'medium',
-        }).format(date);
-        return `<span class="text-heading fw-medium">${escape(time)}</span><small class="text-body-secondary d-block">${escape(day)}</small>`;
+        const localDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(
+            date,
+        );
+        const day =
+            localDate === serviceDate
+                ? ''
+                : new Intl.DateTimeFormat('id-ID', {
+                      timeZone: 'Asia/Jakarta',
+                      dateStyle: 'medium',
+                  }).format(date);
+        return `<span class="text-nowrap fw-medium">${escape(time)}</span>${day ? `<small class="text-body-secondary d-block">${escape(day)}</small>` : ''}`;
     }
-    function summaryTimes(times) {
+    function locationLabel(event) {
+        return (
+            {
+                outside: 'Di luar radius',
+                uncertain: 'GPS belum akurat',
+            }[event?.location_status] ?? event?.location_name
+        );
+    }
+    function summaryTimes({ times, timeline, service_date: serviceDate }) {
         return [
-            ['Masuk', 'start_at'],
-            ['Pulang', 'end_at'],
+            ['Masuk', 'start_at', 'clock_in'],
+            ['Pulang', 'end_at', 'clock_out'],
             ['Waktu Kerja', 'duration_minutes'],
         ]
-            .map(
-                ([label, key]) =>
-                    `<tr><th scope="row">${label}</th>${['actual', 'calculated', 'recognized'].map((column) => `<td>${key === 'duration_minutes' ? escape(duration(times[column][key])) : timeCell(times[column][key])}</td>`).join('')}</tr>`,
-            )
+            .map(([label, key, eventType]) => {
+                const location = locationLabel(timeline.find((entry) => entry.type === eventType));
+                return `<tr><th scope="row">${label}</th>${['actual', 'calculated', 'recognized']
+                    .map((column) => {
+                        const value = times[column][key];
+                        const formatted =
+                            key === 'duration_minutes'
+                                ? escape(duration(value))
+                                : timeCell(value, serviceDate);
+                        const point =
+                            column === 'actual' && location
+                                ? `<small class="d-block text-body-secondary">${escape(location)}</small>`
+                                : '';
+                        return `<td${column === 'recognized' ? ' class="text-heading fw-semibold"' : ''}>${formatted}${point}</td>`;
+                    })
+                    .join('')}</tr>`;
+            })
             .join('');
     }
-    function gps(event) {
-        const point = event.gps;
+    function gpsDetails(point) {
         if (!point) return empty('GPS belum tercatat.');
         const latitude = Number(point.latitude),
             longitude = Number(point.longitude);
@@ -88,17 +122,10 @@ export async function initializeAttendanceDetail() {
             return empty('GPS belum tercatat.');
         const coordinates = `${latitude.toFixed(7)}, ${longitude.toFixed(7)}`;
         const href = 'https://www.google.com/maps?q=' + encodeURIComponent(coordinates);
-        const locationStatus =
-            event.location_status === 'outside'
-                ? '<span class="badge bg-label-warning ms-2">Di luar radius</span>'
-                : event.location_status === 'uncertain'
-                  ? '<span class="badge bg-label-warning ms-2">GPS belum akurat</span>'
-                  : '';
-        return `<p class="mb-2"><a href="${href}" target="_blank" rel="noopener noreferrer" class="d-inline-flex align-items-center"><i class="icon-base ti tabler-map-pin icon-18px me-1" aria-hidden="true"></i>${escape(event.location_name || 'Lihat lokasi')}</a>${locationStatus}</p>
-            <p class="text-body-secondary small mb-1 text-break">${escape(coordinates)}${point.accuracy_meters === null ? '' : ` · Akurasi ±${escape(point.accuracy_meters)} m`}</p>
-            <p class="text-body-secondary small mb-1">GPS ${escape(dateTime(point.captured_at))}</p>`;
+        return `<p class="text-body-secondary small mb-1 text-break"><a href="${href}" target="_blank" rel="noopener noreferrer">${escape(coordinates)}</a>${point.accuracy_meters === null ? '' : ` · Akurasi ±${escape(point.accuracy_meters)} m`}</p>
+            ${point.captured_at ? `<p class="text-body-secondary small mb-1">GPS diambil ${escape(dateTime(point.captured_at))}</p>` : ''}`;
     }
-    function timeline(events) {
+    function timeline(events, serviceDate) {
         const labels = {
             clock_in: 'Absen Masuk',
             drive_in: 'Drive In',
@@ -107,7 +134,7 @@ export async function initializeAttendanceDetail() {
             clock_out: 'Absen Pulang',
         };
         return events
-            .map((event) => {
+            .map((event, index) => {
                 const label =
                     event.type === 'drive_in'
                         ? `Drive In ${phase(event.phase)}`
@@ -118,26 +145,44 @@ export async function initializeAttendanceDetail() {
                         : event.type === 'drive_in'
                           ? 'info'
                           : 'success';
-                return `<li class="timeline-item timeline-item-transparent"><span class="timeline-point timeline-point-${color}"></span><div class="timeline-event">
-                <div class="timeline-header mb-3"><h6 class="mb-0">${escape(label)}</h6><small class="text-body-secondary">${escape(dateTime(event.recorded_at))}</small></div>
-                <p class="mb-2">${escape(event.actor.name || 'Akun tidak tersedia')}${event.recorded_offline ? '<span class="badge bg-label-info ms-2">Tersinkron</span>' : ''}</p>
-                ${gps(event)}<p class="text-body-secondary small mb-0">Diterima ${escape(dateTime(event.received_at))}</p>
+                const detailId = `attendance-event-detail-${index}`;
+                const location = locationLabel(event);
+                return `<li class="timeline-item timeline-item-transparent pb-3"><span class="timeline-point timeline-point-${color}"></span><div class="timeline-event">
+                <div class="timeline-header d-flex align-items-start justify-content-between flex-wrap gap-2 mb-0">
+                    <div><h6 class="mb-0">${escape(label)}</h6>${location ? `<small class="text-body-secondary d-block mt-1">${escape(location)}</small>` : ''}</div>
+                    <div class="d-flex align-items-center flex-wrap gap-3">
+                        <span class="small text-body-secondary">${timeCell(event.recorded_at, serviceDate)}</span>
+                        <button type="button" class="btn btn-sm btn-text-secondary" data-bs-toggle="collapse" data-bs-target="#${detailId}" aria-expanded="false" aria-controls="${detailId}" aria-label="GPS ${escape(label)}"><i class="icon-base ti tabler-map-pin icon-16px me-1" aria-hidden="true"></i>GPS</button>
+                    </div>
+                </div>
+                <div class="collapse" id="${detailId}"><div class="border-top mt-3 pt-3">
+                    <p class="mb-2">${escape(event.actor.name || 'Akun tidak tersedia')}${event.recorded_offline ? '<span class="badge bg-label-info ms-2">Tersinkron</span>' : ''}</p>
+                    ${gpsDetails(event.gps)}
+                    ${event.recorded_offline && event.received_at ? `<p class="text-body-secondary small mb-0">Diterima ${escape(dateTime(event.received_at))}</p>` : ''}
+                </div></div>
             </div></li>`;
             })
             .join('');
     }
-    function services(rows) {
+    const serviceContainer = document.getElementById('attendance-detail-services');
+    function services(rows, exceptionActions) {
         if (!rows.length) return empty('Belum ada pengantaran.');
         return rows
             .map((service, index) => {
-                const confirmedAt =
-                    service.phase === 'return' ? service.dropped_off_at : service.boarded_at;
-                return `<section class="${index ? 'pt-5 mt-5 border-top' : ''}"><div class="d-flex justify-content-between flex-wrap gap-2 mb-3"><h6 class="mb-0">${phase(service.phase)}</h6><span class="badge bg-label-${confirmedAt ? 'success' : 'warning'}">${confirmedAt ? 'Selesai' : service.phase === 'return' ? 'Menunggu User turun' : 'Menunggu User naik'}</span></div>
-                <p class="mb-1 fw-medium text-heading">${escape(service.user.name)}</p><p class="small text-body-secondary mb-3">${escape(service.user.nik)}</p>
-                <p class="mb-1"><i class="icon-base ti tabler-car icon-18px me-2" aria-hidden="true"></i>${escape(service.vehicle.plate_number)}</p>
-                <p class="small text-body-secondary mb-3">${escape(service.vehicle.brand)} ${escape(service.vehicle.model)} · ${escape(service.mess_name || service.origin_type)}</p>
-                <dl class="row mb-0"><dt class="col-4 fw-normal text-body-secondary mb-2">Drive In</dt><dd class="col-8 mb-2">${escape(dateTime(service.drive_in_at))}</dd>
-                <dt class="col-4 fw-normal text-body-secondary mb-0">User ${service.phase === 'return' ? 'turun' : 'naik'}</dt><dd class="col-8 mb-0">${confirmedAt ? escape(dateTime(confirmedAt)) : 'Belum tercatat'}</dd></dl>
+                const returning = service.phase === 'return';
+                const confirmedAt = returning ? service.dropped_off_at : service.boarded_at;
+                const approval = service.boarding_exception;
+                const label = confirmedAt
+                    ? null
+                    : approval
+                      ? 'Disahkan GA/IT'
+                      : `Menunggu User ${returning ? 'turun' : 'naik'}`;
+                return `<section class="${index ? 'pt-4 mt-4 border-top' : ''}">
+                <div class="d-flex justify-content-between flex-wrap gap-2 mb-2"><h6 class="mb-0">${phase(service.phase)}</h6>${label ? `<span class="badge bg-label-${approval ? 'info' : 'warning'}">${label}</span>` : ''}</div>
+                <p class="mb-1 fw-medium text-heading">${escape(service.user.name)}</p>
+                <p class="small text-body-secondary mb-0"><i class="icon-base ti tabler-car icon-16px me-2" aria-hidden="true"></i>${escape(service.vehicle.plate_number)}</p>
+                ${approval ? `<div class="border-top mt-4 pt-3"><p class="mb-1 text-break">${multiline(approval.reason)}</p><small class="text-body-secondary">${escape(approval.approved_by)} · ${escape(dateTime(approval.approved_at))}</small></div>` : ''}
+                ${reviewModal && exceptionActions.service_id === service.id ? '<button type="button" class="btn btn-outline-primary mt-4" data-boarding-exception>Sahkan pengecualian</button>' : ''}
             </section>`;
             })
             .join('');
@@ -174,28 +219,52 @@ export async function initializeAttendanceDetail() {
             )
             .join('');
     }
-    function renderComparison(comparison) {
-        document.getElementById('attendance-comparison-status').innerHTML =
-            comparisonBadge(comparison);
-        const [label] = comparisonLabel(comparison);
-        const route = [comparison.user_name, comparison.destination_name]
-            .filter(Boolean)
-            .map(escape)
-            .join(' → ');
-        const minutes = (value) => (value == null ? '—' : escape(value + ' menit'));
-        const tolerance =
-            comparison.tolerance_minutes === null
-                ? 'Belum diatur'
-                : comparison.tolerance_minutes + ' menit';
-        document.getElementById('attendance-return-comparison').innerHTML =
-            `${route ? `<p class="fw-medium text-heading mb-4">${route}</p>` : ''}<div class="row g-4 mb-4"><div class="col-md-6"><small class="text-body-secondary d-block">User turun</small>${escape(dateTime(comparison.dropoff_at))}</div><div class="col-md-6"><small class="text-body-secondary d-block">Absen Pulang</small>${escape(dateTime(comparison.clock_out_at))}</div></div>
-            <div class="row g-4"><div class="col-sm-4"><small class="text-body-secondary d-block">Standar</small><span class="fw-medium">${minutes(comparison.standard_minutes)}</span></div><div class="col-sm-4"><small class="text-body-secondary d-block">Aktual</small><span class="fw-medium">${minutes(comparison.actual_minutes)}</span></div><div class="col-sm-4"><small class="text-body-secondary d-block">Selisih</small><span class="fw-medium">${escape(signedMinutes(comparison.deviation_minutes))}</span></div></div>
-            <p class="text-body-secondary small mt-4 mb-0">${comparison.status === 'unavailable' || comparison.status === 'pending' || comparison.status === 'cancelled' ? escape(label) : comparison.deviation_minutes <= 0 ? 'Tidak melebihi standar.' : 'Batas lebih lambat: ' + escape(tolerance) + '.'}</p>`;
+    function renderComparison(comparison, serviceDate, returnService) {
+        const hasEvidence = Boolean(comparison.dropoff_at || comparison.clock_out_at);
+        visible(document.getElementById('attendance-return-card'), hasEvidence);
+        if (!hasEvidence) return;
+        document.getElementById('attendance-comparison-status').innerHTML = comparisonBadge(
+            comparison,
+            { showSummary: false },
+        );
+        const pending = comparison.status === 'pending' || comparison.status === 'pending_late';
+        const missingStandard = !pending && comparison.reason === 'missing_standard';
+        const mess = missingStandard && returnService?.mess_name;
+        const destination = comparison.destination_name;
+        const summary = comparisonSummary(comparison);
+        const rows = [];
+
+        if (mess) rows.push(['MESS layanan', escape(mess)]);
+        if (destination) {
+            rows.push([pending ? 'Jika absen di' : 'Lokasi Absen Pulang', escape(destination)]);
+        }
+        if (comparison.target_arrival_at) {
+            rows.push([
+                pending ? 'Perkiraan tiba di AST' : 'Target tiba di AST',
+                timeCell(comparison.target_arrival_at, serviceDate),
+            ]);
+        }
+        const explanation = missingStandard
+            ? mess
+                ? 'Lokasi Absen Pulang berbeda dari MESS layanan.'
+                : comparison.destination_type === 'AST'
+                  ? 'Durasi pembanding ke AST belum tercatat.'
+                  : 'Durasi pembanding untuk lokasi ini belum tercatat.'
+            : '';
+
+        document.getElementById('attendance-return-comparison').innerHTML = `
+            ${rows.length ? `<dl class="d-grid gap-2 mb-3">${rows.map(([label, value]) => `<div class="d-flex justify-content-between flex-wrap column-gap-4"><dt class="fw-normal text-body-secondary">${label}</dt><dd class="mb-0 fw-medium">${value}</dd></div>`).join('')}</dl>` : ''}
+            ${summary ? `<p class="fw-semibold mb-1 ${comparison.needs_attention ? 'text-danger' : 'text-heading'}">${escape(summary)}</p>` : ''}
+            ${explanation ? `<p class="small text-body-secondary mb-0">${explanation}</p>` : ''}`;
     }
     function render(data) {
         currentData = data;
         correction.render(data);
-        renderComparison(data.return_comparison);
+        renderComparison(
+            data.return_comparison,
+            data.service_date,
+            data.services.find((service) => service.phase === 'return'),
+        );
         const accept = document.getElementById('attendance-accept');
         const reopen = document.getElementById('attendance-reopen');
         if (accept) visible(accept, data.review_actions.can_accept);
@@ -221,6 +290,14 @@ export async function initializeAttendanceDetail() {
                 dateStyle: 'long',
                 timeZone: 'Asia/Jakarta',
             }).format(new Date(data.service_date + 'T00:00:00+07:00'));
+        document.getElementById('attendance-detail-start').innerHTML = timeCell(
+            data.times.recognized.start_at,
+            data.service_date,
+        );
+        document.getElementById('attendance-detail-end').innerHTML = timeCell(
+            data.times.recognized.end_at,
+            data.service_date,
+        );
         document.getElementById('attendance-detail-duration').textContent =
             data.times.recognized.duration_minutes === null
                 ? data.status === 'open'
@@ -234,25 +311,42 @@ export async function initializeAttendanceDetail() {
         }[data.status] ?? ['secondary', data.status];
         document.getElementById('attendance-detail-status').innerHTML =
             `<span class="badge bg-label-${tone}">${escape(label)}</span>`;
-        document.getElementById('attendance-detail-times').innerHTML = summaryTimes(data.times);
-        document.getElementById('attendance-detail-timeline').innerHTML = timeline(data.timeline);
+        document.getElementById('attendance-detail-times').innerHTML = summaryTimes(data);
+        visible(
+            document.getElementById('attendance-time-breakdown'),
+            Object.keys(data.times.recognized).some(
+                (key) =>
+                    data.times.actual[key] !== data.times.calculated[key] ||
+                    data.times.calculated[key] !== data.times.recognized[key],
+            ),
+        );
+        early.render(data);
+        document.getElementById('attendance-detail-timeline').innerHTML = timeline(
+            data.timeline,
+            data.service_date,
+        );
         visible(document.getElementById('attendance-timeline-empty'), !data.timeline.length);
-        document.getElementById('attendance-detail-services').innerHTML = services(data.services);
+        visible(document.getElementById('attendance-services-card'), data.services.length > 0);
+        serviceContainer.innerHTML = services(data.services, data.boarding_exception_actions);
+        visible(document.getElementById('attendance-notes-card'), data.notes.length > 0);
+        visible(document.getElementById('attendance-reviews-card'), data.reviews.length > 0);
+        visible(document.getElementById('attendance-revisions-card'), data.revisions.length > 0);
         document.getElementById('attendance-detail-notes').innerHTML = notes(data.notes);
         document.getElementById('attendance-detail-revisions').innerHTML = revisions(
             data.revisions,
         );
     }
-    async function load() {
-        if (saving || correction.isSaving()) return;
+    async function load({ background = false } = {}) {
+        if (saving || correction.isSaving() || early.isSaving()) return;
         request?.abort();
         const current = new AbortController();
         request = current;
         refresh.disabled = true;
         root.setAttribute('aria-busy', 'true');
-        root.querySelectorAll('[data-detail-state]').forEach((element) =>
-            visible(element, element.dataset.detailState === 'loading'),
-        );
+        if (!background)
+            root.querySelectorAll('[data-detail-state]').forEach((element) =>
+                visible(element, element.dataset.detailState === 'loading'),
+            );
         try {
             const { data } = await http.get(root.dataset.url, { signal: current.signal });
             if (current.signal.aborted) return;
@@ -262,6 +356,8 @@ export async function initializeAttendanceDetail() {
             );
         } catch (error) {
             if (current.signal.aborted) return;
+            if (background && ![401, 403, 404].includes(error.response?.status)) return;
+            currentData = null;
             document.getElementById('attendance-detail-error').textContent = apiMessage(error);
             root.querySelectorAll('[data-detail-state]').forEach((element) =>
                 visible(element, element.dataset.detailState === 'error'),
@@ -277,23 +373,43 @@ export async function initializeAttendanceDetail() {
         if (
             saving ||
             correction.isSaving() ||
+            early.isSaving() ||
             !currentData ||
             root.getAttribute('aria-busy') === 'true'
         )
             return;
-        if (
-            !(action === 'accepted_as_reasonable'
-                ? currentData.review_actions.can_accept
-                : currentData.review_actions.can_reopen)
-        )
-            return;
-        decision = { action, revision: currentData.review_actions.revision };
-        const title = action === 'accepted_as_reasonable' ? 'Tandai wajar' : 'Buka pemeriksaan';
+        const actions = currentData.review_actions;
+        const boardingRevision = currentData.boarding_exception_actions.revision;
+        const [revision, title, description, success] = {
+            accepted_as_reasonable: [
+                actions.can_accept && actions.revision,
+                'Tandai wajar',
+                'Jam absensi tetap.',
+                'Ditandai wajar. Jam absensi tetap.',
+            ],
+            reopened: [
+                actions.can_reopen && actions.revision,
+                'Buka pemeriksaan',
+                'Keputusan sebelumnya tetap tersimpan.',
+                'Pemeriksaan dibuka kembali.',
+            ],
+            boarding_exception: [
+                boardingRevision,
+                'Sahkan pengecualian',
+                'Layanan Pulang akan dibuka. Konfirmasi naik tetap belum tercatat.',
+                'Pengecualian disahkan. Layanan Pulang tersedia.',
+            ],
+        }[action];
+        if (!revision) return;
+        const boarding = action === 'boarding_exception';
+        decision = { action, revision, title, success, boarding };
         document.getElementById('admin-attendance-review-title').textContent = title;
-        document.getElementById('attendance-review-description').textContent =
-            action === 'accepted_as_reasonable'
-                ? 'Jam absensi tetap.'
-                : 'Keputusan sebelumnya tetap tersimpan.';
+        document.getElementById('attendance-review-description').textContent = description;
+        document.getElementById('attendance-review-note-label').textContent = boarding
+            ? 'Alasan pengesahan'
+            : 'Catatan';
+        visible(document.getElementById('attendance-review-note-optional'), !boarding);
+        reviewNotes.required = boarding;
         reviewSave.textContent = title;
         reviewSave.disabled = false;
         reviewNotes.value = '';
@@ -307,6 +423,9 @@ export async function initializeAttendanceDetail() {
     document
         .getElementById('attendance-reopen')
         ?.addEventListener('click', () => openReview('reopened'));
+    serviceContainer.addEventListener('click', (event) => {
+        if (event.target.closest('[data-boarding-exception]')) openReview('boarding_exception');
+    });
     reviewRoot?.addEventListener('hide.bs.modal', (event) => {
         if (saving) event.preventDefault();
     });
@@ -317,6 +436,13 @@ export async function initializeAttendanceDetail() {
     reviewForm?.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (saving || !decision || !reviewForm.reportValidity()) return;
+        const notes = reviewNotes.value.trim();
+        if (decision.boarding && !notes) {
+            reviewError.textContent = 'Isi alasan pengesahan.';
+            visible(reviewError, true);
+            reviewNotes.focus();
+            return;
+        }
         saving = true;
         reviewSave.disabled = true;
         reviewSave.textContent = 'Menyimpan…';
@@ -325,18 +451,16 @@ export async function initializeAttendanceDetail() {
         visible(reviewError, false);
         try {
             await http.get('/auth/csrf-cookie');
-            await http.post(root.dataset.reviewUrl, {
-                ...decision,
-                notes: reviewNotes.value.trim() || null,
-            });
-            const accepted = decision.action === 'accepted_as_reasonable';
+            const { action, revision, boarding } = decision;
+            if (boarding)
+                await http.post(root.dataset.boardingExceptionUrl, { revision, reason: notes });
+            else
+                await http.post(root.dataset.reviewUrl, { action, revision, notes: notes || null });
             saving = false;
             reviewModal.hide();
             await load();
             const success = document.getElementById('attendance-review-success');
-            success.textContent = accepted
-                ? 'Ditandai wajar. Jam absensi tetap.'
-                : 'Pemeriksaan dibuka kembali.';
+            success.textContent = decision.success;
             visible(success, true);
         } catch (error) {
             reviewError.textContent =
@@ -347,8 +471,7 @@ export async function initializeAttendanceDetail() {
             reviewSave.disabled = stale;
         } finally {
             saving = false;
-            reviewSave.textContent =
-                decision.action === 'accepted_as_reasonable' ? 'Tandai wajar' : 'Buka pemeriksaan';
+            reviewSave.textContent = decision.title;
             reviewNotes.disabled = false;
             if (reviewReload.hidden) reviewSave.disabled = false;
             refresh.disabled = false;
@@ -356,6 +479,14 @@ export async function initializeAttendanceDetail() {
     });
     refresh.addEventListener('click', load);
     document.getElementById('attendance-detail-retry').addEventListener('click', load);
-    window.addEventListener('drivehub:return-policy-updated', load);
+    window.setInterval(() => {
+        if (
+            currentData?.status === 'open' &&
+            !document.hidden &&
+            root.getAttribute('aria-busy') === 'false' &&
+            !document.querySelector('.modal.show, #attendance-detail-timeline .collapse.show')
+        )
+            load({ background: true });
+    }, 30000);
     await load();
 }

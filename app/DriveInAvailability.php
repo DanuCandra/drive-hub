@@ -18,9 +18,15 @@ class DriveInAvailability
 
     public function passengers(string $phase = 'departure'): Builder
     {
-        return DB::table('work_session_services as held')->join('work_sessions as session', 'session.id', '=', 'held.work_session_id')
+        $query = DB::table('work_session_services as held')->join('work_sessions as session', 'session.id', '=', 'held.work_session_id')
             ->where('session.status', 'open')->where('held.phase', $phase)
             ->whereExists(fn (Builder $event): Builder => $event->selectRaw('1')->from('service_events')->whereColumn('work_session_service_id', 'held.id')->where('event_type', 'drive_in'))
             ->whereNotExists(fn (Builder $event): Builder => $event->selectRaw('1')->from('service_events')->whereColumn('work_session_service_id', 'held.id')->where('event_type', $phase === 'return' ? 'user_dropped_off' : 'user_boarded'));
+
+        if ($phase === 'departure') {
+            $query->whereNotExists(fn (Builder $approval): Builder => $approval->selectRaw('1')->from('boarding_exceptions')->whereColumn('work_session_service_id', 'held.id'));
+        }
+
+        return $query;
     }
 }

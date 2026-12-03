@@ -4,14 +4,17 @@ import { RouterView, useRoute, useRouter } from 'vue-router';
 import { CloudOff } from '@lucide/vue';
 import AppBrand from '@/components/app/AppBrand.vue';
 import DesignSystemButton from '@/components/app/DesignSystemButton.vue';
+import UiMobileLoginSurface from '@/components/app/UiMobileLoginSurface.vue';
+import UiMobileState from '@/components/app/UiMobileState.vue';
 import { useAuthStore } from '@/stores/auth';
-import { authHome, isAdminDestination } from '@/lib/auth-navigation';
+import { authHome, isAdminDestination, signInDestination } from '@/lib/auth-navigation';
 import type { AccountRole } from '@/types/api';
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 function openHome(role: AccountRole): void {
-    const destination = authHome(role);
+    const destination =
+        route.name === 'login' ? signInDestination(route.query.next, role) : authHome(role);
     if (isAdminDestination(destination)) window.location.replace(destination);
     else void router.replace(destination);
 }
@@ -19,6 +22,18 @@ const allowed = computed(() => {
     const roles = route.meta.roles as AccountRole[] | undefined;
     return !roles || (auth.account && roles.includes(auth.account.role));
 });
+const login = computed(
+    () =>
+        route.name === 'login' ||
+        (route.matched.length === 0 && ['/', '/login'].includes(window.location.pathname)),
+);
+const pendingIdentity = computed(
+    () =>
+        auth.status === 'error' ||
+        auth.status === 'idle' ||
+        (auth.status === 'loading' && !auth.account) ||
+        !allowed.value,
+);
 watch(
     () => auth.account,
     (account, previous) => {
@@ -32,21 +47,31 @@ watch(
 async function retry(): Promise<void> {
     await auth.load(true);
     if (auth.status === 'ready') {
-        if (auth.account) openHome(auth.account.role);
-        else await router.replace('/login');
+        if (auth.account) {
+            if (!route.meta.livePortal || !allowed.value) openHome(auth.account.role);
+        } else await router.replace('/login');
     }
 }
 </script>
 <template>
-    <div
-        v-if="
-            auth.status === 'error' ||
-            auth.status === 'idle' ||
-            (auth.status === 'loading' && !auth.account) ||
-            !allowed
-        "
-        class="ds-preview portal-root"
-    >
+    <div v-if="login" class="ui-mobile-body ui-mobile-login-screen">
+        <div class="ui-mobile">
+            <a class="ui-mobile-skip" href="#main-content">Lewati ke konten</a>
+            <main id="main-content" class="ui-mobile-content" tabindex="-1">
+                <UiMobileLoginSurface>
+                    <UiMobileState
+                        v-if="pendingIdentity"
+                        :state="auth.status === 'error' ? 'error' : 'loading'"
+                        title="Sesi belum dapat dimuat"
+                        :description="auth.error"
+                        @retry="retry"
+                    />
+                    <RouterView v-else />
+                </UiMobileLoginSurface>
+            </main>
+        </div>
+    </div>
+    <div v-else-if="pendingIdentity" class="ds-preview portal-root">
         <main id="main-content" class="ds-phone ds-login" tabindex="-1">
             <header class="ds-app-header ds-login-header">
                 <AppBrand class="ds-brand ds-brand--inverse" compact />

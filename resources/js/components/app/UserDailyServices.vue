@@ -4,7 +4,7 @@ import { CarFront, UserRound } from '@lucide/vue';
 import MobileServiceSummary from './MobileServiceSummary.vue';
 import UserServiceConfirmationAction from './UserServiceConfirmationAction.vue';
 import PortalRequestState from './PortalRequestState.vue';
-import { userServiceGroups, portalTime } from '@/lib/mobile-portal';
+import { portalServiceCompletedAt, portalTime, userServiceGroups } from '@/lib/mobile-portal';
 import type { ServiceConfirmationResult } from '@/lib/service-confirmation';
 import type { PortalService } from '@/types/mobile-portal';
 const props = defineProps<{ services: PortalService[]; today: string }>();
@@ -69,11 +69,14 @@ function date(value: string): string {
             class="driver-api-disclosure"
         >
             <summary>
-                {{ service.phase === 'departure' ? 'Berangkat' : 'Pulang' }} selesai ·
                 {{
-                    portalTime(
-                        service.phase === 'departure' ? service.boarded_at : service.dropped_off_at,
-                    )
+                    service.boarding_exception_approved_at
+                        ? 'Berangkat disahkan'
+                        : service.phase === 'departure'
+                          ? 'Berangkat selesai'
+                          : 'Pulang selesai'
+                }}
+                · {{ portalTime(portalServiceCompletedAt(service))
                 }}<span v-if="service.service_date !== today" class="mobile-support block">{{
                     date(service.service_date)
                 }}</span>

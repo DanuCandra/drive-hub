@@ -14,6 +14,9 @@ export interface GpsFix {
     captured_at: string;
 }
 export interface LocationCheck {
+    clock_in_opens_at: string | null;
+    clock_in_available: boolean;
+    early_clock_in_available: boolean;
     status: 'inside' | 'outside' | 'uncertain' | 'unconfigured';
     location: {
         id: string;

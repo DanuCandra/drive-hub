@@ -121,7 +121,16 @@ export async function initializeLocations() {
             },
             {
                 data: 'clock_in_time',
-                render: (value, type) => (type === 'display' ? escape(value) + ' WIB' : value),
+                render: (value, type, row) =>
+                    type === 'display'
+                        ? `<span>${escape(value)} WIB</span><small class="d-block text-body-secondary">${escape(row.clock_in_window_minutes)} menit sebelum</small>`
+                        : value,
+            },
+            {
+                data: 'return_late_tolerance_minutes',
+                orderable: false,
+                render: (value, type) =>
+                    type === 'display' ? (value == null ? '—' : `${escape(value)} menit`) : value,
             },
             {
                 data: null,

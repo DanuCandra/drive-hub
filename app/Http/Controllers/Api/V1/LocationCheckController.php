@@ -18,16 +18,24 @@ class LocationCheckController extends Controller
         abort_unless($request->user()->driver()->exists(), 422, 'Profil Driver belum diatur.');
         $capturedAt = CarbonImmutable::parse($request->validated('captured_at'), 'UTC');
         $this->fixAge($capturedAt);
-        $result = $geofence->check((float) $request->validated('latitude'), (float) $request->validated('longitude'), (float) $request->validated('accuracy_meters'), Location::orderBy('id')->get());
+        $locations = Location::orderBy('id')->get();
+        $result = $geofence->check((float) $request->validated('latitude'), (float) $request->validated('longitude'), (float) $request->validated('accuracy_meters'), $locations);
+        $location = $result['status'] === 'inside' ? $locations->firstWhere('id', $result['location']['id']) : null;
+        $now = CarbonImmutable::now('UTC');
+        $opens = $location?->clockInSchedule($now)['opens'] ?? null;
+        $beforeOpening = $opens !== null && $now->lessThan($opens);
 
         $age = $this->fixAge($capturedAt);
 
         return (new LocationCheckResource($result + [
             'accuracy_meters' => (float) $request->validated('accuracy_meters'),
             'captured_at' => $capturedAt->toISOString(),
-            'checked_at' => now('UTC')->toISOString(),
+            'checked_at' => $now->toISOString(),
             'valid_for_seconds' => max(0, (int) floor(config('gps.max_fix_age_seconds') - max(0, $age))),
             'attendance_recorded' => false,
+            'clock_in_opens_at' => $opens?->toISOString(),
+            'clock_in_available' => $opens !== null && ! $beforeOpening,
+            'early_clock_in_available' => $beforeOpening,
         ]))->response()->header('Cache-Control', 'no-store, private');
     }
 

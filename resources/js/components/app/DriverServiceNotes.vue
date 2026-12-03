@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import { MessageSquarePlus } from '@lucide/vue';
+import { ChevronRight, MessageSquarePlus } from '@lucide/vue';
 import axios from 'axios';
+import { toast } from 'vue-sonner';
 import DesignSystemButton from './DesignSystemButton.vue';
+import UiMobileButton from './UiMobileButton.vue';
+import UiMobileField from './UiMobileField.vue';
+import UiMobileSheet from './UiMobileSheet.vue';
 import { useAuthStore } from '@/stores/auth';
 import { http, apiErrors, apiMessage } from '@/services/http';
 import { createUuid } from '@/lib/uuid';
@@ -14,6 +18,7 @@ const props = defineProps<{
     phase: 'departure' | 'return';
     notes: DriverServiceNote[];
     available: boolean;
+    appleUi?: boolean;
 }>();
 const emit = defineEmits<{
     refresh: [];
@@ -26,7 +31,10 @@ const expanded = ref(false);
 const notice = ref('');
 const saved = ref<DriverServiceNote[]>([]);
 const input = ref<HTMLTextAreaElement | null>(null);
-const trigger = ref<InstanceType<typeof DesignSystemButton> | null>(null);
+const trigger = ref<InstanceType<typeof DesignSystemButton | typeof UiMobileButton> | null>(null);
+const title = computed(() =>
+    props.phase === 'departure' ? 'Catatan Berangkat' : 'Catatan Pulang',
+);
 const notes = computed(() => [
     ...props.notes,
     ...saved.value.filter((note) => !props.notes.some((existing) => existing.id === note.id)),
@@ -75,9 +83,13 @@ function reset(): void {
     notice.value = '';
     saved.value = [];
 }
-watch(() => [auth.account?.id, props.sessionId, props.phase, props.available], reset, {
-    flush: 'sync',
-});
+watch(
+    [() => auth.account?.id, () => props.sessionId, () => props.phase, () => props.available],
+    reset,
+    {
+        flush: 'sync',
+    },
+);
 onBeforeUnmount(() => {
     action.clear();
     emit('lock', false);
@@ -104,7 +116,9 @@ async function save(): Promise<void> {
         emit('saved', result);
         if (!notes.value.some((note) => note.id === result.id)) saved.value.push(result);
         expanded.value = false;
-        notice.value = 'Catatan tersimpan.';
+        if (props.appleUi)
+            toast.success('Catatan tersimpan.', { id: 'driver-note-' + props.phase });
+        else notice.value = 'Catatan tersimpan.';
         await nextTick();
         trigger.value?.$el?.focus();
     } else if (refreshNeeded) emit('refresh');
@@ -118,8 +132,62 @@ function time(value: string): string {
 }
 </script>
 <template>
+    <template v-if="appleUi && (available || notes.length)">
+        <UiMobileButton
+            ref="trigger"
+            variant="quiet"
+            class="ui-mobile-progress-toggle"
+            aria-haspopup="dialog"
+            :aria-expanded="expanded"
+            @click="open"
+        >
+            <span>{{ notes.length ? title + ' (' + notes.length + ')' : 'Tambah catatan' }}</span>
+            <ChevronRight :size="17" aria-hidden="true" />
+        </UiMobileButton>
+        <UiMobileSheet
+            v-model:open="expanded"
+            :title="title"
+            description="Catatan layanan untuk GA."
+        >
+            <ol v-if="notes.length" class="ui-mobile-departure-notes">
+                <li v-for="note in notes" :key="note.id">
+                    <time :datetime="note.created_at">{{ time(note.created_at) }}</time>
+                    <p class="whitespace-pre-wrap">{{ note.body }}</p>
+                </li>
+            </ol>
+            <form
+                v-if="available"
+                class="ui-mobile-form"
+                :aria-busy="state.busy"
+                @submit.prevent="save"
+            >
+                <UiMobileField
+                    v-model="state.body"
+                    label="Catatan"
+                    multiline
+                    maxlength="2000"
+                    placeholder="Tulis catatan"
+                    :disabled="locked"
+                    :error="state.error"
+                />
+                <UiMobileButton
+                    type="submit"
+                    :loading="state.busy"
+                    :disabled="!state.pending && !normalizeDriverNote(state.body)"
+                >
+                    {{
+                        state.busy
+                            ? 'Menyimpan…'
+                            : state.pending
+                              ? 'Kirim ulang catatan'
+                              : 'Simpan catatan'
+                    }}
+                </UiMobileButton>
+            </form>
+        </UiMobileSheet>
+    </template>
     <section
-        v-if="available || notes.length || notice"
+        v-else-if="!appleUi && (available || notes.length || notice)"
         class="portal-stack"
         :aria-label="`Catatan ${phase === 'departure' ? 'Berangkat' : 'Pulang'}`"
     >

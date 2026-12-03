@@ -68,6 +68,27 @@ class LocationCheckTest extends TestCase
         $this->assertDatabaseCount('attendance_events', 0);
     }
 
+    public function test_clock_in_availability_uses_each_visible_locations_window(): void
+    {
+        $this->travelTo('2026-11-28 05:25:00 Asia/Jakarta');
+        $this->actingAs(Driver::factory()->create()->user);
+        Location::factory()->create(['latitude' => 0, 'longitude' => 0, 'clock_in_window_minutes' => 5]);
+        Location::factory()->mess()->create(['latitude' => 1, 'longitude' => 0, 'clock_in_window_minutes' => 20]);
+
+        $this->postJson('/api/v1/portal/location-check', $this->fix())->assertOk()
+            ->assertJsonPath('data.clock_in_opens_at', '2026-11-27T22:25:00.000000Z')
+            ->assertJsonPath('data.clock_in_available', true)
+            ->assertJsonPath('data.early_clock_in_available', false);
+        $this->postJson('/api/v1/portal/location-check', $this->fix(1))->assertOk()
+            ->assertJsonPath('data.clock_in_opens_at', '2026-11-27T22:40:00.000000Z')
+            ->assertJsonPath('data.clock_in_available', false)
+            ->assertJsonPath('data.early_clock_in_available', true);
+        $this->postJson('/api/v1/portal/location-check', $this->fix(2))->assertOk()
+            ->assertJsonPath('data.clock_in_opens_at', null)
+            ->assertJsonPath('data.clock_in_available', false)
+            ->assertJsonPath('data.early_clock_in_available', false);
+    }
+
     public function test_a_containing_official_circle_wins_over_a_closer_non_containing_circle(): void
     {
         $this->actingAs(Driver::factory()->create()->user);

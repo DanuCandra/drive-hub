@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Models\WorkSession;
 use App\ReturnAttendanceComparison;
-use App\ReturnAttendancePolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -66,10 +65,6 @@ class AttendanceScenarioSeeder extends Seeder
             : $originId;
         $returnLocation = DB::table('locations')->where('id', $returnId)->firstOrFail();
         $staffId = DevelopmentSeeder::id('users', ['nik' => 'GA001']);
-        $policyId = DevelopmentSeeder::record('attendance_policies', ['code' => 'SEED-SCENARIOS'], [
-            'return_late_tolerance_minutes' => 15, 'updated_by_user_id' => $staffId,
-        ]);
-        $policy = DB::table('attendance_policies')->where('id', $policyId)->firstOrFail();
         $start = $this->at($date, $case['in']);
         $standardStart = $this->at($date, substr($origin->clock_in_time, 0, 8), $origin->timezone);
         $calculatedStart = $start->greaterThan($standardStart) ? $start : $standardStart;
@@ -86,7 +81,7 @@ class AttendanceScenarioSeeder extends Seeder
         $sessionId = DevelopmentSeeder::record('work_sessions', ['driver_id' => $driver->id, 'service_date' => $date], [
             'timezone' => 'Asia/Jakarta', 'status' => $end === null ? 'open' : 'completed',
             'review_status' => $reviewed ? 'reviewed' : ($needsReview ? 'needs_review' : 'clear'),
-            'created_by_user_id' => $driverAccount->id, 'attendance_policy_id' => $policyId,
+            'created_by_user_id' => $driverAccount->id,
             'standard_start_at' => $this->utc($standardStart), 'calculated_start_at' => $this->utc($calculatedStart),
             'calculated_end_at' => $end === null ? null : $this->utc($end),
             'calculated_duration_minutes' => $end === null ? null : (int) $calculatedStart->diffInMinutes($end),
@@ -95,7 +90,6 @@ class AttendanceScenarioSeeder extends Seeder
             'calculated_at' => $this->utc($end ?? $start), 'lock_version' => $end === null ? 1 : 6,
             'calculation_snapshot' => json_encode([
                 'seed_scenario' => $case['code'], 'method' => 'manual_geofence', 'origin_location_id' => $originId,
-                'return_late_tolerance_minutes' => $policy->return_late_tolerance_minutes,
             ], JSON_THROW_ON_ERROR),
         ]);
         $clockInId = $this->attendanceEvent($sessionId, (int) $driverAccount->id, 'clock_in', $origin, $start);
@@ -135,7 +129,7 @@ class AttendanceScenarioSeeder extends Seeder
                 $this->flag($sessionId, 'return_duration_deviation', 'return', $end, [
                     'status' => $accepted ? 'accepted' : 'open', 'actual_minutes' => $actualMinutes,
                     'standard_minutes' => $standardMinutes, 'deviation_minutes' => $deviationMinutes,
-                    'tolerance_minutes' => $policy->return_late_tolerance_minutes,
+                    'tolerance_minutes' => $returnLocation->return_late_tolerance_minutes,
                     'reviewed_by_user_id' => $accepted ? $staffId : null,
                     'reviewed_at' => $accepted ? $this->utc($end->addHour()) : null,
                     'review_notes' => $accepted ? 'Antrean parkir.' : null,
@@ -202,11 +196,12 @@ class AttendanceScenarioSeeder extends Seeder
             $comparisonSnapshot = null;
             if ($case['code'] === 'reasonable_delay') {
                 $service = DB::table('work_session_services')->where('id', $returnServiceId)->first();
-                $comparisonSnapshot = app(ReturnAttendanceComparison::class)->evaluate(
+                $comparison = app(ReturnAttendanceComparison::class);
+                $comparisonSnapshot = $comparison->evaluate(
                     DB::table('work_sessions')->where('id', $sessionId)->first(), $service,
                     DB::table('service_events')->where('work_session_service_id', $returnServiceId)->where('event_type', 'user_dropped_off')->first(),
                     DB::table('attendance_events')->where('work_session_id', $sessionId)->where('event_type', 'clock_out')->first(),
-                    app(ReturnAttendancePolicy::class)->values($policy),
+                    $comparison->locations(),
                 );
             }
             DevelopmentSeeder::record('attendance_reviews', ['work_session_id' => $sessionId, 'action' => $action], [

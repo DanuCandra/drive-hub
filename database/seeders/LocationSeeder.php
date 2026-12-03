@@ -25,7 +25,11 @@ class LocationSeeder extends Seeder
         ];
 
         foreach ($locations as $location) {
-            DevelopmentSeeder::record('locations', ['code' => $location['code']], [...$location, 'created_by_user_id' => $staffId]);
+            DevelopmentSeeder::record('locations', ['code' => $location['code']], [
+                ...$location,
+                'return_late_tolerance_minutes' => $location['type'] === 'MESS' ? 30 : 5,
+                'created_by_user_id' => $staffId,
+            ]);
         }
     }
 }

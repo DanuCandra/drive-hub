@@ -1,4 +1,5 @@
 import { ref, watch } from 'vue';
+import axios from 'axios';
 import { defineStore } from 'pinia';
 import { http, apiMessage } from '@/services/http';
 import { useAuthStore } from './auth';
@@ -14,19 +15,23 @@ export const useMobilePortalStore = defineStore('mobile-portal', () => {
     let request: AbortController | null = null;
     function clear(): void {
         request?.abort();
+        request = null;
         data.value = null;
         error.value = '';
         status.value = 'idle';
     }
     watch(() => auth.account?.id, clear, { flush: 'sync' });
-    async function load(): Promise<void> {
+    async function fetchOverview(background: boolean): Promise<void> {
+        if (background && (request || status.value !== 'ready')) return;
         request?.abort();
         const current = new AbortController();
         request = current;
         const owner = auth.account?.id;
         if (!owner) return clear();
-        status.value = 'loading';
-        error.value = '';
+        if (!background) {
+            status.value = 'loading';
+            error.value = '';
+        }
         try {
             const response = await http.get<ApiResponse<PortalOverview>>('/portal/overview', {
                 signal: current.signal,
@@ -36,14 +41,20 @@ export const useMobilePortalStore = defineStore('mobile-portal', () => {
             status.value = 'ready';
         } catch (reason) {
             if (current.signal.aborted || auth.account?.id !== owner) return;
+            const code = axios.isAxiosError(reason) ? reason.response?.status : undefined;
+            if (background && code !== 401 && code !== 403 && code !== 419) return;
             data.value = null;
             error.value = apiMessage(reason);
             status.value = 'error';
+        } finally {
+            if (request === current) request = null;
         }
     }
+    const load = () => fetchOverview(false);
+    const refresh = () => fetchOverview(true);
     function recordNote(serviceId: string, note: DriverServiceNote): void {
         if (auth.account?.role !== 'driver' || !data.value) return;
         data.value.services = appendDriverNote(data.value.services, serviceId, note);
     }
-    return { data, status, error, load, clear, recordNote };
+    return { data, status, error, load, refresh, clear, recordNote };
 });

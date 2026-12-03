@@ -29,7 +29,7 @@ class ReturnAttendanceComparisonTest extends TestCase
     private function scenario(string $nik, ?int $late = 10): int
     {
         $this->seed(ScenarioSeeder::class);
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => $late]);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => $late]);
         $this->actingAs(User::where('nik', 'IT001')->firstOrFail());
 
         return (int) DB::table('work_sessions as w')->join('drivers as d', 'd.id', '=', 'w.driver_id')->join('users as u', 'u.id', '=', 'd.user_id')->where('u.nik', $nik)->value('w.id');
@@ -47,7 +47,7 @@ class ReturnAttendanceComparisonTest extends TestCase
         $before = DB::table('work_sessions')->find($id);
         $events = DB::table('attendance_events')->get()->toArray();
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonPath('data.return_comparison.status', 'within')->assertJsonPath('data.return_comparison.deviation_minutes', 30);
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => 29]);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => 29]);
         $detail = $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonPath('data.return_comparison.status', 'late')->assertJsonPath('data.return_comparison.needs_attention', true)->json('data.return_comparison');
         $this->getJson('/api/v1/admin/attendance?q=DRV004')->assertOk()->assertJsonPath('data.0.return_comparison', $detail);
         $this->assertEquals($before, DB::table('work_sessions')->find($id));
@@ -58,7 +58,7 @@ class ReturnAttendanceComparisonTest extends TestCase
     {
         $id = $this->scenario('DRV014', late: 0);
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonPath('data.return_comparison.deviation_minutes', -25)->assertJsonPath('data.return_comparison.status', 'within')->assertJsonPath('data.return_comparison.needs_attention', false)->assertJsonMissingPath('data.return_comparison.early_tolerance_minutes');
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => null]);
+        DB::table('locations')->update(['return_late_tolerance_minutes' => null]);
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertJsonPath('data.return_comparison.status', 'within')->assertJsonPath('data.return_comparison.needs_attention', false);
     }
 
@@ -80,9 +80,19 @@ class ReturnAttendanceComparisonTest extends TestCase
     public function test_return_to_another_official_site_does_not_reuse_the_clock_in_location(): void
     {
         $id = $this->scenario('DRV001');
-        $target = Location::factory()->create(['name' => 'AST tujuan lain']);
-        DB::table('attendance_events')->where('work_session_id', $id)->where('event_type', 'clock_out')->update(['location_id' => $target->id, 'location_snapshot' => json_encode(['name' => $target->name, 'type' => 'AST'], JSON_THROW_ON_ERROR)]);
-        $this->getJson('/api/v1/admin/attendance/'.$id)->assertJsonPath('data.return_comparison.destination_name', 'AST tujuan lain')->assertJsonPath('data.return_comparison.standard_minutes', 30);
+        $target = Location::factory()->create(['name' => 'AST tujuan lain', 'return_late_tolerance_minutes' => 5]);
+        $clockOut = DB::table('attendance_events')->where('work_session_id', $id)->where('event_type', 'clock_out');
+        $clockOut->update([
+            'location_id' => $target->id,
+            'location_snapshot' => json_encode(['name' => $target->name, 'type' => 'AST'], JSON_THROW_ON_ERROR),
+            'recorded_at' => CarbonImmutable::parse($clockOut->value('recorded_at'), 'UTC')->addMinutes(10),
+        ]);
+        $this->getJson('/api/v1/admin/attendance/'.$id)
+            ->assertJsonPath('data.return_comparison.destination_name', 'AST tujuan lain')
+            ->assertJsonPath('data.return_comparison.standard_minutes', 30)
+            ->assertJsonPath('data.return_comparison.tolerance_minutes', 5)
+            ->assertJsonPath('data.return_comparison.deviation_minutes', 10)
+            ->assertJsonPath('data.return_comparison.status', 'late');
         DB::table('attendance_events')->where('work_session_id', $id)->where('event_type', 'clock_out')->update(['location_snapshot' => json_encode(['name' => 'MESS lain', 'type' => 'MESS'], JSON_THROW_ON_ERROR)]);
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertJsonPath('data.return_comparison.reason', 'missing_standard')->assertJsonPath('data.return_comparison.standard_minutes', null)->assertJsonPath('data.return_comparison.needs_attention', false);
     }
@@ -128,6 +138,7 @@ class ReturnAttendanceComparisonTest extends TestCase
         DB::table('attendance_events')->where('work_session_id', $id)->where('event_type', 'clock_out')->update(['recorded_at' => '2026-11-30 23:00:00']);
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertJsonPath('data.service_date', '2026-11-29')
             ->assertJsonPath('data.return_comparison.actual_minutes', 2220)
+            ->assertJsonPath('data.return_comparison.target_arrival_at', '2026-11-29T10:30:00.000000Z')
             ->assertJsonPath('data.return_comparison.deviation_minutes', 2190)
             ->assertJsonPath('data.return_comparison.status', 'late')
             ->assertJsonPath('data.times.recognized.duration_minutes', 720);
@@ -139,13 +150,41 @@ class ReturnAttendanceComparisonTest extends TestCase
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertJsonPath('data.return_comparison.status', 'pending')->assertJsonPath('data.return_comparison.actual_minutes', null)->assertJsonPath('data.return_comparison.needs_attention', false);
     }
 
+    public function test_open_mess_return_is_flagged_only_after_the_mess_limit_and_has_no_final_delta(): void
+    {
+        $id = $this->scenario('DRV003', late: 5);
+        $location = DB::table('attendance_events')->where('work_session_id', $id)->where('event_type', 'clock_out')->value('location_id');
+        DB::table('locations')->where('id', $location)->update(['return_late_tolerance_minutes' => 30]);
+        DB::table('work_sessions')->where('id', $id)->update(['status' => 'open']);
+        DB::table('attendance_events')->where('work_session_id', $id)->where('event_type', 'clock_out')->delete();
+        $service = DB::table('work_session_services')->where('work_session_id', $id)->where('phase', 'return')->value('id');
+        $dropoff = CarbonImmutable::parse(DB::table('service_events')->where('work_session_service_id', $service)->where('event_type', 'user_dropped_off')->value('recorded_at'), 'UTC');
+        $deadline = $dropoff->addMinutes(30);
+
+        $this->travelTo($deadline);
+        $this->getJson('/api/v1/admin/attendance/'.$id)
+            ->assertJsonPath('data.return_comparison.status', 'pending')
+            ->assertJsonPath('data.return_comparison.basis', 'MESS')
+            ->assertJsonPath('data.return_comparison.warning_at', $deadline->toISOString());
+
+        $this->travelTo($deadline->addSecond());
+        $detail = $this->getJson('/api/v1/admin/attendance/'.$id)
+            ->assertJsonPath('data.return_comparison.status', 'pending_late')
+            ->assertJsonPath('data.return_comparison.needs_attention', true)
+            ->assertJsonPath('data.return_comparison.deviation_minutes', null)
+            ->assertJsonPath('data.return_comparison.clock_out_at', null)
+            ->assertJsonPath('data.review_actions.can_accept', false)
+            ->json('data.return_comparison');
+        $this->getJson('/api/v1/admin/attendance?q=DRV003')->assertJsonPath('data.0.return_comparison', $detail);
+    }
+
     public function test_clock_out_captures_the_standard_once_and_policy_changes_reassess_the_existing_record(): void
     {
         $this->travelTo('2026-11-30 05:20:00 Asia/Jakarta');
         $driver = Driver::factory()->create();
         $passenger = Passenger::factory()->create();
         $standard = ServiceStandard::factory()->create(['passenger_id' => $passenger->id, 'return_minutes' => 30]);
-        Location::factory()->create(['latitude' => 0, 'longitude' => 0]);
+        $site = Location::factory()->create(['latitude' => 0, 'longitude' => 0, 'return_late_tolerance_minutes' => 5]);
         $this->actingAs($driver->user);
         $session = $this->postJson('/api/v1/portal/clock-in', $this->gps())->assertCreated()->json('data.work_session_id');
         $selection = ['work_session_id' => $session, 'vehicle_id' => $driver->default_vehicle_id, 'passenger_id' => $passenger->id, 'origin_type' => 'AST'];
@@ -161,6 +200,22 @@ class ReturnAttendanceComparisonTest extends TestCase
         $this->flushSession();
         $this->actingAs($passenger->user);
         $this->postJson('/api/v1/portal/services/'.$return.'/drop-off', $this->gps())->assertCreated();
+        $this->flushSession();
+        $this->actingAs(User::factory()->it()->create());
+        $this->getJson('/api/v1/admin/attendance/'.$session)->assertOk()
+            ->assertJsonPath('data.return_comparison.status', 'pending')
+            ->assertJsonPath('data.return_comparison.target_arrival_at', '2026-11-30T10:30:00.000000Z')
+            ->assertJsonPath('data.return_comparison.warning_at', '2026-11-30T10:35:00.000000Z')
+            ->assertJsonPath('data.return_comparison.clock_out_at', null);
+        $this->travelTo('2026-11-30 17:35:00 Asia/Jakarta');
+        $this->getJson('/api/v1/admin/attendance/'.$session)
+            ->assertJsonPath('data.return_comparison.status', 'pending');
+        $this->travelTo('2026-11-30 17:36:00 Asia/Jakarta');
+        $this->getJson('/api/v1/admin/attendance/'.$session)
+            ->assertJsonPath('data.return_comparison.status', 'pending_late')
+            ->assertJsonPath('data.return_comparison.overdue_minutes', 1)
+            ->assertJsonPath('data.return_comparison.needs_attention', true)
+            ->assertJsonPath('data.review_actions.can_accept', false);
         $this->travelTo('2026-11-30 17:45:59 Asia/Jakarta');
         $this->flushSession();
         $this->actingAs($driver->user);
@@ -174,11 +229,9 @@ class ReturnAttendanceComparisonTest extends TestCase
         $standard->update(['return_minutes' => 99]);
         $this->flushSession();
         $this->actingAs(User::factory()->it()->create());
-        $settings = $this->getJson('/api/v1/admin/return-policy')->assertOk()->json('data');
-        $update = ['return_late_tolerance_minutes' => 10, 'revision' => $settings['revision']];
-        $settings = $this->putJson('/api/v1/admin/return-policy', $update)->assertOk()->json('data');
+        $site->update(['return_late_tolerance_minutes' => 10]);
         $this->getJson('/api/v1/admin/attendance/'.$session)->assertJsonPath('data.return_comparison.status', 'late')->assertJsonPath('data.return_comparison.standard_minutes', 30);
-        $this->putJson('/api/v1/admin/return-policy', array_replace($update, ['return_late_tolerance_minutes' => 20, 'revision' => $settings['revision']]))->assertOk();
+        $site->update(['return_late_tolerance_minutes' => 20]);
         $this->getJson('/api/v1/admin/attendance/'.$session)->assertJsonPath('data.return_comparison.status', 'within');
         $this->assertSame($stored, DB::table('work_sessions')->find($session)->calculation_snapshot);
         $this->flushSession();

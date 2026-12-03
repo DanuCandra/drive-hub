@@ -76,6 +76,12 @@ const attendanceEvents = computed(() =>
         <p v-if="attendance?.early_status === 'pending'" class="mobile-review-note" role="status">
             Absen lebih awal menunggu verifikasi GA.
         </p>
+        <p v-else-if="attendance?.early_status === 'approved'" class="mobile-support" role="status">
+            Absen lebih awal disetujui.
+        </p>
+        <p v-else-if="attendance?.early_status === 'rejected'" class="mobile-support" role="status">
+            Absen lebih awal ditolak.
+        </p>
         <div v-if="!completed" class="portal-stack">
             <div
                 v-for="event in attendanceEvents"

@@ -52,8 +52,8 @@ class RecordDriveIn
                 abort_unless($session->status === 'open' && DB::table('attendance_events')->where('work_session_id', $session->id)->where('event_type', 'clock_in')->exists(), 409, 'Absen Masuk terlebih dahulu.');
                 abort_if(DB::table('attendance_events')->where('work_session_id', $session->id)->where('event_type', 'clock_out')->exists(), 409, 'Sesi absensi sudah ditutup.');
                 abort_if(DB::table('work_session_services')->where('work_session_id', $session->id)->where('phase', $phase)->exists(), 409, 'Drive In layanan sudah tercatat.');
-                $boarding = $phase === 'return' ? $gate->boarding((int) $session->id) : null;
-                abort_if($phase === 'return' && ! $boarding, 409, 'Selesaikan Berangkat: User belum mengonfirmasi naik.');
+                $departureCompletion = $phase === 'return' ? $gate->completion((int) $session->id) : null;
+                abort_if($phase === 'return' && ! $departureCompletion, 409, 'Selesaikan Berangkat: User belum mengonfirmasi naik.');
                 $vehicle = Vehicle::lockForUpdate()->find($input['vehicle_id']);
                 if (! $vehicle) {
                     throw ValidationException::withMessages(['vehicle_id' => 'Kendaraan tidak ditemukan.']);
@@ -92,7 +92,7 @@ class RecordDriveIn
                     'pickup_time' => $passenger->pickup_time, 'outbound_minutes' => $standard?->outbound_minutes,
                     'expected_departure_at' => $planned?->toISOString(),
                     'return_minutes' => $passenger->default_origin_type === 'AST' ? $standard?->return_minutes : null,
-                    ...($boarding ? ['departure_service_id' => $boarding->departure_service_id, 'boarding_event_id' => $boarding->id] : []),
+                    ...($departureCompletion ?? []),
                 ];
                 $time = $recordedAt->format('Y-m-d H:i:s.u');
                 $serviceId = DB::table('work_session_services')->insertGetId([

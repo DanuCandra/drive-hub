@@ -8,6 +8,7 @@ import hammerUrl from '../views/template/full-version/assets/vendor/libs/hammer/
 import helpersUrl from '../views/template/full-version/assets/vendor/js/helpers.js?url';
 import menuUrl from '../views/template/full-version/assets/vendor/js/menu.js?url';
 import dataTablesUrl from '../views/template/full-version/assets/vendor/libs/datatables-bs5/datatables-bootstrap5.js?url';
+import apexChartsUrl from '../views/template/full-version/assets/vendor/libs/apex-charts/apexcharts.js?url';
 import leafletUrl from '../views/template/full-version/assets/vendor/libs/leaflet/leaflet.js?url';
 import select2Url from '../views/template/full-version/assets/vendor/libs/select2/select2.js?url';
 import configUrl from '../views/template/full-version/assets/js/config.js?url';
@@ -234,7 +235,12 @@ async function initializeWorkspace() {
     });
     if (document.getElementById('admin-summary')) {
         const { initializeOverview } = await import('./admin-overview.js');
-        await initializeOverview();
+        await initializeOverview(async ({ chart, table }) => {
+            await Promise.all([
+                chart && !window.ApexCharts ? loadScript(apexChartsUrl) : null,
+                table && !window.DataTable ? loadScript(dataTablesUrl) : null,
+            ]);
+        });
     }
     if (document.getElementById('admin-password-form')) {
         const { initializeAccount } = await import('./admin-account.js');
@@ -242,7 +248,7 @@ async function initializeWorkspace() {
     }
     if (
         document.querySelector(
-            '.datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance',
+            '.datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance, #admin-attendance-report, #admin-attendance-report-monthly-detail',
         )
     ) {
         await loadScript(dataTablesUrl);
@@ -259,10 +265,6 @@ async function initializeWorkspace() {
         const { initializeVehicles } = await import('./admin-vehicles.js');
         await initializeVehicles();
     }
-    if (document.getElementById('admin-return-policy')) {
-        const { initializeReturnPolicy } = await import('./admin-return-policy.js');
-        initializeReturnPolicy();
-    }
     if (document.getElementById('admin-attendance-detail')) {
         const { initializeAttendanceDetail } = await import('./admin-attendance-detail.js');
         await initializeAttendanceDetail();
@@ -271,6 +273,18 @@ async function initializeWorkspace() {
         await loadScript(select2Url);
         const { initializeAttendance } = await import('./admin-attendance.js');
         await initializeAttendance();
+    }
+    if (document.getElementById('admin-attendance-report')) {
+        const { initializeAttendanceReport } = await import('./admin-attendance-report.js');
+        initializeAttendanceReport();
+    }
+    if (document.getElementById('admin-attendance-report-monthly-detail')) {
+        const { initializeMonthlyReportDetail } = await import('./admin-attendance-report.js');
+        initializeMonthlyReportDetail();
+    }
+    if (document.getElementById('admin-attendance-report-detail')) {
+        const { initializeAttendanceReportDetail } = await import('./admin-attendance-report.js');
+        await initializeAttendanceReportDetail(() => window.L || loadScript(leafletUrl));
     }
     if (document.getElementById('admin-drivers')) {
         await loadScript(select2Url);

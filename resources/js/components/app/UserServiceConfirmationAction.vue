@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, reactive, watch } from 'vue';
 import axios from 'axios';
 import DesignSystemButton from './DesignSystemButton.vue';
+import UiMobileButton from './UiMobileButton.vue';
+import { Check } from '@lucide/vue';
 import { useAuthStore } from '@/stores/auth';
 import { http, apiErrors, apiMessage } from '@/services/http';
 import { readGps, GpsReadError, gpsMessages } from '@/lib/gps';
@@ -16,7 +18,7 @@ import {
 import { portalTime } from '@/lib/mobile-portal';
 import type { ApiResponse } from '@/types/api';
 import type { PortalService } from '@/types/mobile-portal';
-const props = defineProps<{ service: PortalService }>();
+const props = defineProps<{ service: PortalService; appleUi?: boolean }>();
 const emit = defineEmits<{
     refresh: [];
     lock: [active: boolean];
@@ -57,7 +59,7 @@ const action = createServiceConfirmationAction(
         };
     },
 );
-watch(() => [auth.account?.id, serviceConfirmationIdentity(props.service)], action.clear, {
+watch([() => auth.account?.id, () => serviceConfirmationIdentity(props.service)], action.clear, {
     flush: 'sync',
 });
 watch(
@@ -76,14 +78,42 @@ async function confirm(): Promise<void> {
 }
 </script>
 <template>
-    <div class="portal-stack mt-4" :aria-busy="state.busy">
-        <p v-if="state.confirmedAt" class="mobile-review-note" role="status">
+    <div :class="appleUi ? 'ui-mobile-form mt-4' : 'portal-stack mt-4'" :aria-busy="state.busy">
+        <p
+            v-if="state.confirmedAt"
+            :class="appleUi ? 'ui-mobile-user-confirmation' : 'mobile-review-note'"
+            role="status"
+        >
             Konfirmasi {{ isReturn ? 'turun' : 'naik' }} tercatat
             {{ portalTime(state.confirmedAt) }}.
         </p>
         <template v-else>
-            <p v-if="state.error" class="ds-form-error" role="alert">{{ state.error }}</p>
+            <p
+                v-if="state.error"
+                :class="appleUi ? 'ui-mobile-field-message' : 'ds-form-error'"
+                role="alert"
+            >
+                {{ state.error }}
+            </p>
+            <UiMobileButton
+                v-if="appleUi"
+                :loading="state.busy"
+                :disabled="!available"
+                @click="confirm"
+            >
+                <Check v-if="!state.busy" :size="19" aria-hidden="true" />
+                {{
+                    state.busy
+                        ? 'Memproses konfirmasi…'
+                        : state.pending
+                          ? 'Kirim ulang konfirmasi'
+                          : isReturn
+                            ? 'Konfirmasi turun'
+                            : 'Konfirmasi naik'
+                }}
+            </UiMobileButton>
             <DesignSystemButton
+                v-else
                 class="ds-full-width"
                 :busy="state.busy"
                 :disabled="!available"

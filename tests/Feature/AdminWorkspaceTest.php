@@ -37,7 +37,8 @@ class AdminWorkspaceTest extends TestCase
             ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertViewIs('admin.workspace')->assertSee($title)
             ->assertSee('Siti Admin')->assertSee('000007')->assertSee('data-sidebar-toggle', false)
-            ->assertSee('aria-disabled="true"', false)->assertDontSee('id="app"', false)
+            ->assertSee('href="'.route('admin.workspace', ['role' => $role, 'section' => 'reports']).'"', false)
+            ->assertDontSee('id="app"', false)
             ->assertDontSee('3 Baru')->assertDontSee('Dwi Saputra');
     }
 
@@ -81,7 +82,7 @@ class AdminWorkspaceTest extends TestCase
     {
         $account = User::factory()->it()->create();
         $response = $this->actingAs($account)->get('/admin/it')->assertOk();
-        foreach (['services', 'reports', 'audit', 'settings'] as $section) {
+        foreach (['services', 'audit', 'settings'] as $section) {
             $response->assertDontSee('href="'.route('admin.workspace', ['role' => 'it', 'section' => $section]).'"', false);
             $this->get('/admin/it/'.$section)->assertNotFound();
         }

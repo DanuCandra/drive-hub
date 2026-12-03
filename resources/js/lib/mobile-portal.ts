@@ -28,6 +28,8 @@ export function portalWorkMinutes(
         : null;
 }
 export function portalServiceStatus(service: PortalService): string {
+    if (service.phase === 'departure' && service.boarding_exception_approved_at)
+        return 'Disahkan GA/IT';
     if (service.phase === 'departure')
         return service.boarded_at
             ? 'User sudah naik'
@@ -39,6 +41,12 @@ export function portalServiceStatus(service: PortalService): string {
         : service.drive_in_at
           ? 'Dalam perjalanan pulang'
           : 'Belum berangkat';
+}
+
+export function portalServiceCompletedAt(service: PortalService): string | null {
+    return service.phase === 'departure'
+        ? (service.boarded_at ?? service.boarding_exception_approved_at ?? null)
+        : service.dropped_off_at;
 }
 
 export function driverWorkStep(
@@ -71,9 +79,7 @@ export function userServiceGroups(services: PortalService[]): {
     const active: PortalService[] = [];
     const completed: PortalService[] = [];
     for (const service of services) {
-        const confirmed =
-            service.phase === 'departure' ? service.boarded_at : service.dropped_off_at;
-        (confirmed ? completed : active).push(service);
+        (portalServiceCompletedAt(service) ? completed : active).push(service);
     }
     return { active, completed };
 }

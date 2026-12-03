@@ -15,6 +15,16 @@
     --bs-scrollbar-width: 0px;
 }
 
+[data-report-map] {
+    container-type: inline-size;
+}
+
+.report-map-point-details {
+    inline-size: min(19rem, calc(100cqi - 4.5rem));
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 :root,
 [data-bs-theme='light'] {
     --bs-primary: #183153;

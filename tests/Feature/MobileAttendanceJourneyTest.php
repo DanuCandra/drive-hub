@@ -19,7 +19,6 @@ class MobileAttendanceJourneyTest extends TestCase
         parent::setUp();
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
-        $this->travelTo('2026-11-30 05:20:00 Asia/Jakarta');
     }
 
     /** @return array<string, mixed> */
@@ -37,6 +36,7 @@ class MobileAttendanceJourneyTest extends TestCase
     #[DataProvider('origins')]
     public function test_complete_overnight_journey_keeps_different_users_and_manual_attendance_separate(string $origin, int $minutes): void
     {
+        $this->travelTo($origin === 'MESS' ? '2026-11-30 05:45:00 Asia/Jakarta' : '2026-11-30 05:20:00 Asia/Jakarta');
         $driver = Driver::factory()->create();
         $site = Location::factory()->create(['latitude' => 0, 'longitude' => 0, 'type' => $origin, 'clock_in_time' => $origin === 'MESS' ? '06:00:00' : '05:30:00']);
         [$morning, $evening] = Passenger::factory()->count(2)->create(['default_driver_id' => $driver->id, 'default_origin_type' => $origin, 'mess_location_id' => $origin === 'MESS' ? $site->id : null])->all();

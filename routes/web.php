@@ -14,11 +14,15 @@ Route::withoutMiddleware([
 ])->group(function (): void {
     Route::view('/', 'app')->name('home');
     Route::view('/login', 'app')->name('login');
+    Route::view('/ui-mobile/{path?}', 'ui-mobile')->where('path', '.*')->name('ui-mobile');
 
 });
 
 Route::middleware(['auth:web', 'account.active', 'auth.session'])->group(function (): void {
+    Route::view('/driver/beranda', 'app')->middleware('role:driver')->name('driver.live-home');
+    Route::view('/driver/layanan', 'app')->middleware('role:driver')->name('driver.live-service');
     Route::view('/driver/{path?}', 'app')->middleware('role:driver')->where('path', '.*')->name('driver');
+    Route::view('/user/beranda', 'app')->middleware('role:user')->name('user.live-home');
     Route::view('/user/{path?}', 'app')->middleware('role:user')->where('path', '.*')->name('user-portal');
     Route::get('/review/{path?}', [AdminWorkspaceController::class, 'legacy'])->middleware('role:ga,it')->where('path', '.*')->name('review-portal');
     Route::middleware('role:ga,it')->group(function (): void {
@@ -28,6 +32,8 @@ Route::middleware(['auth:web', 'account.active', 'auth.session'])->group(functio
         Route::get('/admin/{role}/locations/{location}', [AdminWorkspaceController::class, 'showLocation'])->whereIn('role', ['it', 'ga'])->whereNumber('location')->name('admin.locations.show');
         Route::get('/admin/{role}/users/{passenger}/standards', [AdminWorkspaceController::class, 'passengerStandards'])->whereIn('role', ['it', 'ga'])->whereNumber('passenger')->name('admin.passengers.standards');
         Route::get('/admin/{role}/attendance/{attendance}', [AdminWorkspaceController::class, 'attendanceDetail'])->whereIn('role', ['it', 'ga'])->whereNumber('attendance')->name('admin.attendance.show');
+        Route::get('/admin/{role}/reports/attendance/{attendance}', [AdminWorkspaceController::class, 'reportDetail'])->whereIn('role', ['it', 'ga'])->whereNumber('attendance')->name('admin.reports.show');
+        Route::get('/admin/{role}/reports/monthly/{driver}', [AdminWorkspaceController::class, 'monthlyReportDetail'])->whereIn('role', ['it', 'ga'])->whereNumber('driver')->name('admin.reports.monthly.show');
         Route::get('/admin/{role}/{section?}', AdminWorkspaceController::class)
             ->whereIn('role', ['it', 'ga'])->where('section', '[a-z-]+')->name('admin.workspace');
     });

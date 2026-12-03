@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use Database\Seeders\AttendanceReportYearSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ScenarioSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -34,7 +35,7 @@ class DevelopmentScenarioSeederTest extends TestCase
         $this->assertSame(0, DB::table('work_sessions')->where('service_date', '2026-11-26')->count());
         $this->assertDatabaseHas('work_sessions', ['service_date' => '2026-10-31']);
         foreach (['users', 'role_permissions', 'drivers', 'passengers', 'vehicles', 'locations', 'service_standards',
-            'attendance_policies', 'work_sessions', 'work_session_services', 'attendance_events', 'service_events',
+            'work_sessions', 'work_session_services', 'attendance_events', 'service_events',
             'early_attendance_requests', 'attendance_flags', 'attendance_notes', 'attendance_revisions', 'attendance_reviews',
             'audit_logs', 'sync_events', 'report_recipients', 'report_schedules', 'report_schedule_recipients', 'report_runs', 'report_deliveries'] as $table) {
             $this->assertGreaterThan(0, DB::table($table)->count(), $table);
@@ -60,6 +61,29 @@ class DevelopmentScenarioSeederTest extends TestCase
         $this->assertSame(720, $corrected->recognized_duration_minutes);
         $this->assertDatabaseHas('attendance_events', ['work_session_id' => $corrected->id, 'event_type' => 'clock_in', 'recorded_at' => '2026-11-23 22:45:00.000000']);
         $this->assertDatabaseHas('attendance_revisions', ['work_session_id' => $corrected->id, 'before_duration_minutes' => 705, 'after_duration_minutes' => 720, 'notes' => null]);
+    }
+
+    public function test_year_report_history_contains_completed_and_comparable_ast_and_mess_sessions(): void
+    {
+        $this->travelTo('2026-12-03 15:00:00 Asia/Jakarta');
+        $this->seed(AttendanceReportYearSeeder::class);
+
+        $sessions = DB::table('work_sessions');
+        $this->assertSame('2025-12-03', $sessions->min('service_date'));
+        $this->assertSame('2026-12-03', $sessions->max('service_date'));
+        $this->assertSame(0, (clone $sessions)->where('status', '!=', 'completed')->count());
+        $count = $sessions->count();
+        $this->assertDatabaseCount('attendance_events', $count * 2);
+        $this->assertDatabaseCount('service_events', $count * 4);
+        $this->assertDatabaseCount('work_session_services', $count * 2);
+        $this->assertSame(0, DB::table('attendance_events')->whereColumn('distance_meters', '>', 'radius_meters_snapshot')->count());
+        $this->assertSame(0, DB::table('attendance_events')->where('recorded_at', '>', now('UTC'))->count());
+
+        $results = $sessions->pluck('calculation_snapshot')->map(fn (string $snapshot): array => json_decode($snapshot, true, flags: JSON_THROW_ON_ERROR)['return_comparison']);
+        $this->assertSame(['AST', 'MESS'], $results->pluck('basis')->unique()->sort()->values()->all());
+        $this->assertTrue($results->every(fn (array $result): bool => $result['reason'] === null && $result['deviation_minutes'] === $result['actual_minutes'] - $result['standard_minutes']));
+        $this->assertGreaterThan(0, DB::table('attendance_revisions')->count());
+        $this->assertGreaterThan(0, DB::table('attendance_flags')->count());
     }
 
     public function test_missing_confirmation_is_not_replaced_by_a_fake_user_event(): void
@@ -135,7 +159,7 @@ class DevelopmentScenarioSeederTest extends TestCase
         DB::table('vehicles')->where('id', 1)->update(['model' => 'Model Revisi']);
         DB::table('locations')->where('code', 'AST1')->update(['radius_meters' => 250]);
         DB::table('service_standards')->where('id', 1)->update(['return_minutes' => 55]);
-        DB::table('attendance_policies')->where('code', 'DEFAULT')->update(['return_late_tolerance_minutes' => 20]);
+        DB::table('locations')->where('code', 'AST1')->update(['return_late_tolerance_minutes' => 20]);
 
         $this->seed(DatabaseSeeder::class);
         $this->seed(ScenarioSeeder::class);
@@ -146,7 +170,7 @@ class DevelopmentScenarioSeederTest extends TestCase
         $this->assertDatabaseHas('vehicles', ['id' => 1, 'model' => 'Model Revisi']);
         $this->assertDatabaseHas('locations', ['code' => 'AST1', 'radius_meters' => 250]);
         $this->assertDatabaseHas('service_standards', ['id' => 1, 'return_minutes' => 55]);
-        $this->assertDatabaseHas('attendance_policies', ['code' => 'DEFAULT', 'return_late_tolerance_minutes' => 20]);
+        $this->assertDatabaseHas('locations', ['code' => 'AST1', 'return_late_tolerance_minutes' => 20]);
         $this->assertSame($event->location_snapshot, DB::table('attendance_events')->where('id', $event->id)->value('location_snapshot'));
     }
 

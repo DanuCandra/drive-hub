@@ -16,11 +16,21 @@ export async function initializeAttendance() {
     const to = document.getElementById('attendance-to');
     const driver = document.getElementById('attendance-driver');
     const status = document.getElementById('attendance-status');
+    const earlyStatus = document.getElementById('attendance-early-status');
     const defaults = { from: from.value, to: to.value };
+    const readFilters = () => ({
+        date_from: from.value,
+        date_to: to.value,
+        driver_id: driver.value,
+        status: status.value,
+        early_status: earlyStatus.value,
+    });
+    let filters = readFilters();
     let request = null,
         table,
         firstLoad,
-        hasLoaded = false;
+        hasLoaded = false,
+        hasOpenRows = false;
     const loaded = new Promise((resolve) => {
         firstLoad = resolve;
     });
@@ -107,9 +117,18 @@ export async function initializeAttendance() {
     function attendanceTime(row, phase) {
         const effective = phase === 'in' ? row.start_at : row.end_at;
         const actual = phase === 'in' ? row.clock_in_at : row.clock_out_at;
-        const location = phase === 'in' ? row.clock_in_location : row.clock_out_location;
-        const changed = effective && actual && Date.parse(effective) !== Date.parse(actual);
-        return `<div class="d-flex flex-column"><span class="text-heading fw-medium">${time(effective, row.service_date)}</span>${location ? `<small>${escape(location)}</small>` : ''}${changed ? `<small class="text-body-secondary">Aktual ${time(actual, row.service_date)}</small>` : ''}</div>`;
+        const officialLocation = phase === 'in' ? row.clock_in_location : row.clock_out_location;
+        const locationStatus =
+            phase === 'in' ? row.clock_in_location_status : row.clock_out_location_status;
+        const location =
+            officialLocation ??
+            {
+                outside: 'Di luar radius',
+                uncertain: 'GPS belum akurat',
+            }[locationStatus];
+        const recognizedTime = time(effective, row.service_date);
+        const actualTime = time(actual, row.service_date);
+        return `<div class="d-flex flex-column"><span class="text-heading fw-medium">${recognizedTime}</span>${location ? `<small>${escape(location)}</small>` : ''}${actual && actualTime !== recognizedTime ? `<small class="text-body-secondary">Tercatat ${actualTime}</small>` : ''}</div>`;
     }
     table = new DataTable(root.querySelector('table'), {
         serverSide: true,
@@ -117,6 +136,35 @@ export async function initializeAttendance() {
         searchDelay: 300,
         pageLength: 10,
         order: [[1, 'desc']],
+        stateSave: true,
+        stateDuration: -1,
+        stateSaveParams: (_settings, state) => {
+            state.attendance = {
+                scope: root.dataset.stateScope,
+                filters,
+                driverLabel: driver.selectedOptions[0]?.textContent,
+            };
+        },
+        stateLoadParams: (_settings, state) => {
+            const saved = state.attendance;
+            if (saved?.scope !== root.dataset.stateScope || !saved.filters) return false;
+            from.value = saved.filters.date_from;
+            to.value = saved.filters.date_to;
+            to.min = from.value;
+            if (!form.checkValidity()) {
+                from.value = defaults.from;
+                to.value = defaults.to;
+                to.min = defaults.from;
+                return false;
+            }
+            status.value = saved.filters.status;
+            earlyStatus.value = saved.filters.early_status;
+            if (saved.filters.driver_id && saved.driverLabel) {
+                driver.add(new Option(saved.driverLabel, saved.filters.driver_id, false, true));
+                $(driver).trigger('change.select2');
+            }
+            filters = readFilters();
+        },
         ajax: async (query, callback) => {
             request?.abort();
             const current = new AbortController();
@@ -127,10 +175,7 @@ export async function initializeAttendance() {
                 const { data } = await http.get(root.dataset.url, {
                     signal: current.signal,
                     params: {
-                        date_from: from.value,
-                        date_to: to.value,
-                        driver_id: driver.value || undefined,
-                        status: status.value || undefined,
+                        ...filters,
                         q: query.search.value,
                         page: Math.floor(query.start / query.length) + 1,
                         per_page: query.length,
@@ -150,6 +195,7 @@ export async function initializeAttendance() {
                 });
                 if (current.signal.aborted) return;
                 hasLoaded = true;
+                hasOpenRows = data.data.some((row) => row.status === 'open');
                 state('ready');
                 callback({
                     draw: query.draw,
@@ -159,6 +205,7 @@ export async function initializeAttendance() {
                 });
             } catch (error) {
                 if (current.signal.aborted) return;
+                hasOpenRows = false;
                 message(
                     'attendance-list-error',
                     Object.values(apiErrors(error)).flat()[0] ?? apiMessage(error),
@@ -172,6 +219,7 @@ export async function initializeAttendance() {
                 }
             }
         },
+        columnDefs: [{ targets: '_all', className: 'px-2' }],
         columns: [
             templateTableControl,
             {
@@ -202,6 +250,7 @@ export async function initializeAttendance() {
             },
             {
                 data: 'duration_minutes',
+                className: 'all',
                 render: (value, type) =>
                     type === 'display'
                         ? value === null
@@ -212,12 +261,14 @@ export async function initializeAttendance() {
             {
                 data: 'return_comparison',
                 orderable: false,
+                responsivePriority: 2,
                 render: (value, type) =>
                     type === 'display' ? comparisonBadge(value) : value.status,
             },
             {
                 data: 'status',
-                render: (value, type) => {
+                responsivePriority: 2,
+                render: (value, type, row) => {
                     const labels = {
                         open: ['warning', 'Berjalan'],
                         completed: ['success', 'Selesai'],
@@ -225,7 +276,7 @@ export async function initializeAttendance() {
                     };
                     const [tone, label] = labels[value] ?? ['secondary', value];
                     return type === 'display'
-                        ? `<span class="badge bg-label-${tone}">${escape(label)}</span>`
+                        ? `<span class="badge bg-label-${tone}">${escape(label)}</span>${row.early_status === 'pending' ? '<small class="d-block text-warning mt-1">Absen awal · Menunggu</small>' : ''}`
                         : label;
                 },
             },
@@ -234,14 +285,12 @@ export async function initializeAttendance() {
                 className: 'all',
                 orderable: false,
                 searchable: false,
-                render: (value, type, row) =>
+                render: (value, type) =>
                     type === 'display'
-                        ? `<a class="btn btn-text-secondary rounded-pill waves-effect btn-icon" href="${escape(root.dataset.detailUrl.replace('__id__', encodeURIComponent(value)))}" aria-label="Detail absensi ${escape(row.driver.nik)} ${escape(row.service_date)}"><i class="icon-base ti tabler-eye icon-22px" aria-hidden="true"></i></a>`
+                        ? `<a class="btn btn-sm btn-label-primary" href="${escape(root.dataset.detailUrl.replace('__id__', encodeURIComponent(value)))}">Detail</a>`
                         : value,
             },
         ],
-        createdRow: (row, data) =>
-            row.classList.toggle('table-warning', data.return_comparison?.needs_attention === true),
         responsive: templateTableResponsive((row) => row.driver.name),
         layout: templateTableLayout('Cari Driver / NIK', [
             {
@@ -252,6 +301,7 @@ export async function initializeAttendance() {
         ]),
         language: {
             ...templateTableLanguage,
+            infoFiltered: '',
             emptyTable: 'Belum ada absensi pada periode ini',
             zeroRecords: 'Absensi tidak ditemukan',
         },
@@ -260,18 +310,21 @@ export async function initializeAttendance() {
     });
     function apply() {
         to.min = from.value;
-        if (form.reportValidity()) table.ajax.reload();
+        if (!form.reportValidity()) return;
+        filters = readFilters();
+        table.ajax.reload();
     }
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         apply();
     });
-    [from, to, status].forEach((element) => element.addEventListener('change', apply));
+    [from, to, status, earlyStatus].forEach((element) => element.addEventListener('change', apply));
     $(driver).on('change', apply);
     document.getElementById('attendance-reset').addEventListener('click', () => {
         from.value = defaults.from;
         to.value = defaults.to;
         status.value = '';
+        earlyStatus.value = '';
         $(driver).val(null).trigger('change.select2');
         table.search('');
         apply();
@@ -279,6 +332,14 @@ export async function initializeAttendance() {
     document
         .getElementById('attendance-retry')
         .addEventListener('click', () => table.ajax.reload(null, false));
-    window.addEventListener('drivehub:return-policy-updated', () => table.ajax.reload(null, false));
+    window.setInterval(() => {
+        if (
+            hasOpenRows &&
+            !document.hidden &&
+            root.getAttribute('aria-busy') === 'false' &&
+            !document.querySelector('.modal.show, .dtr-modal')
+        )
+            table.ajax.reload(null, false);
+    }, 30000);
     await loaded;
 }

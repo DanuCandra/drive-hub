@@ -1,7 +1,5 @@
 # AST DriveHub
 
-<!-- impeccable:product-schema 1 -->
-
 ## Platform
 
 web
@@ -58,7 +56,6 @@ Stage 3 is implemented on 22 November 2026. NIK/password login, logout, current-
 - Authenticated routes no longer consume prototype account selection, browser-stored roles or mock business records. Legacy prototype source is retained but unrouted. Driver/User service/history/request pages show truthful empty states until their respective API integration stages; GA/IT dashboard remains a design preview. This stage does not implement master CRUD, attendance processing or offline client queues.
 - Verification: **121 PHP tests / 616 assertions**, **165 frontend tests**, build/typecheck and Pint passed. After final form/CLI refinements, the affected **33 authentication/bootstrap tests / 197 assertions** passed again. PHP tests use isolated SQLite memory; the browser verified real login/logout against SQL Server, bad credentials, required fields, password visibility and the first-change gate. The seeded password remains unchanged for the owner to replace. The password-change transaction and other-session revocation are tested in isolated databases.
 - In-app browser checks cover 320, 360, 375, 390, 414, 430 and 480px, landscape, desktop and the actual browser width. Inputs remain 16px and touch controls at least 44px. Physical Safari/WebView software keyboards and device safe-area behavior remain device verification work; a desktop browser viewport is not a device test.
-- Fresh Impeccable finish review returned **ship** for this authentication UI extension after inspecting all 17 final captures. The existing DESIGN.md and tokens were retained. Manual detector advisories concern pre-existing admin/design-system literal scales; they were not treated as authorization for an unrelated redesign.
 
 Subsequent owner revision on 22 November 2026 removes both server and SPA first-change gates and the mandatory-change notice. The historical `must_change_password` column/API field is retained for compatibility and no longer controls access, including existing accounts whose flag is true. New example seeds do not enable it. No migration or password reset is needed. The revised authentication/bootstrap suite passes **34 tests / 201 assertions**, including direct access with the legacy flag; build/typecheck and Pint pass. The earlier first-change verification and UI review describe the prior Stage 3 delivery, not the revised policy.
 
@@ -99,7 +96,6 @@ Implemented on 23 November 2026. Driver Home, Berangkat/Pulang service selection
 
 Implemented on 24 November 2026. Production User Home, own-phase history/detail and confirmation actions now use authenticated attendance APIs. Existing Account authentication/password controls remain in use. No prototype accounts, simulation controls, client-side work-time calculation or new dependency is connected to these routes. Permintaan remains a placeholder until the schedule workflow in Stage 9.
 
-Fresh Impeccable finish review returned **ship** for the production User integration and eight supplied primary-viewport captures. DESIGN.md and its existing tokens were preserved. A final root browser check also reached the last history row above bottom navigation and opened its original dated detail. Physical-device behavior remains outside that verdict.
 
 - The server projects only the signed-in User's phases, including when departure and return use different Users. Own detail queries return 404 for another User's service. Raw own confirmation, Driver/vehicle, phase schedule and own AST/MESS reference are exposed; Driver notes, other Users' phases, recognized work time and staff corrections/reviews are not.
 - Home prioritizes unconfirmed open work across midnight, plus today's own services. Old closed/corrected sessions without raw confirmations stay in history rather than indefinitely requiring a User action. History supports server-side month/confirmation-state filters and pagination; detail identifies the original service date. Explicit confirmation_state distinguishes pending, waiting for departure, closed and confirmed without revealing the other phase.
@@ -132,10 +128,10 @@ V5 automatic start/end times come from actual User boarding/drop-off confirmatio
 ## Capabilities and Constraints
 
 - Existing stack: one Laravel project, Vue 3 TypeScript SPA, Vue Router, Pinia, Tailwind CSS and Vite. No Inertia or replacement framework.
-- Stage 2 established the Design System. Stage 3 supplies shared V5 state, role login and shell. Stage 4 now provides a dedicated complete Driver portal using the shared store; Stage 5 now supplies the dedicated User portal; final GA/IT review/dashboard work remains Stage 6. Stage 4 build/typecheck and 139 frontend tests pass; the full UI finish review is recorded as ship in .impeccable/review/stage4-finish-review.md.
+- Stage 2 established the Design System. Stage 3 supplies shared V5 state, role login and shell. Stage 4 now provides a dedicated complete Driver portal using the shared store; Stage 5 now supplies the dedicated User portal; final GA/IT review/dashboard work remains Stage 6. Stage 4 build/typecheck and 139 frontend tests pass.
 - Driver and User portals are mobile layouts, including desktop preview. Phones use their available viewport width; the centered desktop phone preview is capped at 430px.
 - Mobile Safari on iOS and a future Android WebView are target contexts. Building an Android wrapper is not part of the current prototype phase.
-- All UI work uses both local Impeccable and UI UX Pro Max skills. New appearance must be simple, minimal and use a harmonious range of colors; the owner has requested total replacement of the previous monochrome UI.
+- The owner has requested a complete Driver/User visual redesign. Its replacement design workflow and implementation await further instructions.
 - No mandatory Security approval, per-Trip creation/timer, Drive In, Business Trip, Shift, fleet readiness/wash/service tracking, continuous GPS, live ETA, or automatic late label in the active V4 flow.
 - Driver home prioritizes an open session across midnight, then today's session. Past completed sessions live in history. Driver services separate Berangkat/Pulang, with independent User selection, optional phase notes and read-only evidence details. History filters by month and completeness, attributes overnight work to its original service date, and only exposes the signed-in Driver's sessions. Account displays the Driver's defaults without changing them when another vehicle/User is selected for a service.
 - Stage 4 Driver routes use a dedicated page and shared components; User routes use their dedicated Stage 5 page; review retains its Stage 3 controls pending Stage 6. Legacy source is retained without active navigation; old storage keys are not imported or deleted. Mock role checks are not production authorization. No backend/API, packaging or new dependency is introduced.

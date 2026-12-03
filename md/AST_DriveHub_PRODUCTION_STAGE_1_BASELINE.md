@@ -17,7 +17,7 @@ Urutan acuan bisnis:
 
 `AGENTS.md` tetap mengatur cara pengerjaan dan batas setiap tahap. Instruksi lama dalam dokumen yang membatasi pekerjaan pada prototype tidak membatalkan rencana produksi yang baru diminta; izin eksekusi saat ini tetap **hanya Tahap 1**.
 
-Arsitektur dipertahankan: Laravel API, Vue 3 SPA dengan TypeScript, Vue Router, Pinia, Tailwind CSS, Vite, dan Microsoft SQL Server. Driver/User memakai portal mobile; GA/IT memakai dashboard desktop. Semua pekerjaan UI berikutnya wajib memakai Impeccable dan UI UX Pro Max bersama. Pemeriksaan browser hanya melalui browser bawaan ChatGPT.
+Arsitektur dipertahankan: Laravel API, Vue 3 SPA dengan TypeScript, Vue Router, Pinia, Tailwind CSS, Vite, dan Microsoft SQL Server. Driver/User memakai portal mobile; GA/IT memakai dashboard desktop. Pemeriksaan browser hanya melalui browser bawaan ChatGPT.
 
 Tahap ini membaca source, metadata database, dan hasil tes yang sudah tersedia. Tidak ada perubahan source aplikasi, dependency, konfigurasi koneksi, struktur tabel, atau isi database.
 

@@ -227,7 +227,7 @@ This is the user-approved prototype direction for AST DriveHub, not an official 
 - Fluid phone layouts, generous controls and concise Indonesian copy.
 - SVG icons, explicit status labels and recoverable interface states.
 
-The implementation source is `resources/css/design-system.css`, scoped to the preview; `resources/css/app.css` supplies the local Geist face and existing primitives. The frontmatter records the built system, excluding the legacy monochrome palette. Update this snapshot and `.impeccable/design.json` when the built tokens change. Sidecar color ramps are synthesized swatch previews, not additional implemented palette tokens.
+The implementation source is `resources/css/design-system.css`, scoped to the preview; `resources/css/app.css` supplies the local Geist face and existing primitives. The frontmatter records the built system, excluding the legacy monochrome palette.
 
 ## Colors
 

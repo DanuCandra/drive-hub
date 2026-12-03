@@ -38,6 +38,21 @@ class ClockInTest extends TestCase
         return Location::factory()->create(['latitude' => 0, 'longitude' => 0, 'type' => $type, 'clock_in_time' => $type === 'AST' ? '05:30:00.0000000' : '06:00:00.0000000']);
     }
 
+    public function test_live_home_requires_driver_role_and_loads_the_authenticated_app(): void
+    {
+        $this->withoutVite();
+        $this->actingAs(User::factory()->passenger()->create());
+        $this->get('/driver/beranda')->assertForbidden();
+        $this->get('/driver/layanan')->assertForbidden();
+        $this->get('/user/beranda')->assertOk()->assertViewIs('app');
+
+        $this->flushSession();
+        $this->actingAs(Driver::factory()->create()->user);
+        $this->get('/driver/beranda')->assertOk()->assertViewIs('app')->assertSee('id="app"', false);
+        $this->get('/driver/layanan')->assertOk()->assertViewIs('app');
+        $this->get('/user/beranda')->assertForbidden();
+    }
+
     public function test_only_active_drivers_with_profiles_can_clock_in(): void
     {
         $this->postJson('/api/v1/portal/clock-in', $this->fix())->assertUnauthorized();
@@ -59,7 +74,8 @@ class ClockInTest extends TestCase
     public static function clockTimes(): array
     {
         return [
-            'AST early' => ['AST', '05:10:00', '05:30:00'],
+            'AST opens' => ['AST', '05:15:00', '05:30:00'],
+            'AST within opening window' => ['AST', '05:20:00', '05:30:00'],
             'AST exact' => ['AST', '05:30:00', '05:30:00'],
             'AST late' => ['AST', '05:45:27', '05:45:27'],
             'MESS early' => ['MESS', '05:45:00', '06:00:00'],
@@ -107,11 +123,11 @@ class ClockInTest extends TestCase
     {
         $this->actingAs(Driver::factory()->create()->user);
         $location = $this->site('MESS');
-        $location->update(['clock_in_time' => '07:10:00', 'name' => 'MESS A']);
+        $location->update(['clock_in_time' => '07:10:00', 'clock_in_window_minutes' => 90, 'name' => 'MESS A']);
         $fix = $this->fix();
         $first = $this->postJson('/api/v1/portal/clock-in', $fix)->assertCreated();
         $this->assertSame('2026-11-28T00:10:00.000000Z', $first->json('data.recognized_start_at'));
-        $location->update(['name' => 'MESS B', 'radius_meters' => 20, 'clock_in_time' => '08:00:00']);
+        $location->update(['name' => 'MESS B', 'radius_meters' => 20, 'clock_in_time' => '08:00:00', 'clock_in_window_minutes' => 0]);
         $this->travel(5)->minutes();
         $this->postJson('/api/v1/portal/clock-in', $fix)->assertOk()->assertJsonPath('data.replayed', true)
             ->assertJsonPath('data.location.name', 'MESS A')->assertJsonPath('data.recorded_at', $first->json('data.recorded_at'))
@@ -119,6 +135,19 @@ class ClockInTest extends TestCase
         $this->assertDatabaseCount('work_sessions', 1);
         $this->assertDatabaseCount('attendance_events', 1);
         $this->assertDatabaseCount('audit_logs', 1);
+    }
+
+    public function test_normal_clock_in_before_the_location_opens_does_not_create_attendance(): void
+    {
+        $this->travelTo('2026-11-28 05:14:59 Asia/Jakarta');
+        $this->actingAs(Driver::factory()->create()->user);
+        $this->site();
+
+        $this->postJson('/api/v1/portal/clock-in', $this->fix())->assertUnprocessable()
+            ->assertJsonPath('errors.clock_in.0', 'Absen Masuk dibuka pukul 05.15.');
+
+        $this->assertDatabaseCount('work_sessions', 0);
+        $this->assertDatabaseCount('attendance_events', 0);
     }
 
     public function test_server_refuses_outside_uncertain_unconfigured_and_stale_positions_without_writes(): void

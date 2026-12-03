@@ -2,7 +2,7 @@
 import { CarFront, UserRound } from '@lucide/vue';
 import DesignSystemBadge from './DesignSystemBadge.vue';
 import UserServiceConfirmationAction from './UserServiceConfirmationAction.vue';
-import { portalServiceStatus, portalTime } from '@/lib/mobile-portal';
+import { portalServiceCompletedAt, portalServiceStatus, portalTime } from '@/lib/mobile-portal';
 import type { PortalService } from '@/types/mobile-portal';
 defineProps<{
     service: PortalService;
@@ -20,10 +20,9 @@ defineEmits<{ refresh: [] }>();
             <h2 class="mobile-section-title">
                 {{ service.phase === 'departure' ? 'Berangkat' : 'Pulang' }}
             </h2>
-            <DesignSystemBadge
-                :tone="service.boarded_at || service.dropped_off_at ? 'success' : 'pending'"
-                >{{ portalServiceStatus(service) }}</DesignSystemBadge
-            >
+            <DesignSystemBadge :tone="portalServiceCompletedAt(service) ? 'success' : 'pending'">{{
+                portalServiceStatus(service)
+            }}</DesignSystemBadge>
         </div>
         <p v-if="service.service_date !== today" class="mobile-support mt-3">
             {{
@@ -58,12 +57,7 @@ defineEmits<{ refresh: [] }>();
                 <dt>Berangkat dari {{ service.origin_type }}</dt>
                 <dd>{{ portalTime(service.planned_departure_at) }}</dd>
             </div>
-            <div
-                v-if="
-                    service.drive_in_at &&
-                    (!compact || !(service.boarded_at || service.dropped_off_at))
-                "
-            >
+            <div v-if="service.drive_in_at && (!compact || !portalServiceCompletedAt(service))">
                 <dt>Drive In</dt>
                 <dd>{{ portalTime(service.drive_in_at) }}</dd>
             </div>
@@ -77,11 +71,7 @@ defineEmits<{ refresh: [] }>();
             </div>
         </dl>
         <UserServiceConfirmationAction
-            v-if="
-                role === 'user' &&
-                !readOnly &&
-                !(service.phase === 'departure' ? service.boarded_at : service.dropped_off_at)
-            "
+            v-if="role === 'user' && !readOnly && !portalServiceCompletedAt(service)"
             :service="service"
             @refresh="$emit('refresh')"
             @recorded="$emit('refresh')"

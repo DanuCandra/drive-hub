@@ -6,7 +6,7 @@ Status: **Tahap 1 selesai — audit, titik pemulihan, dan peta migrasi.** Implem
 
 ## 1. Tujuan dan kesimpulan
 
-Prototype akan dipakai untuk mempresentasikan dan menguji pemahaman flow bisnis V4. Seluruh lapisan visual akan diganti dengan desain minimalis berwarna menggunakan **Impeccable dan UI UX Pro Max bersama**.
+Prototype akan dipakai untuk mempresentasikan dan menguji pemahaman flow bisnis V4. Seluruh lapisan visual akan diganti dengan desain minimalis berwarna.
 
 Implementasi saat ini masih menggunakan Clock IN, Shift, Trip/Drive In, Business Trip, bukti Security, dan status armada. Model tersebut belum mewakili alur V4. Perombakan harus mengganti model demo dan interaksi antarperan sekaligus presentasi visualnya.
 
@@ -33,7 +33,7 @@ Dokumen V4 dibaca lengkap: 996 baris, bagian 0–25, skenario A–J, AC-01–AC-
 3E9CAAB6C32600A886A47E5844CD6C8267319FE02F2D6A60E226BF116935607F
 ```
 
-Audit menggunakan panduan teknis Impeccable, checklist UI UX Pro Max, pemeriksaan source/dependensi, detector statis, build, dan tes existing. Rekomendasi stack lokal memverifikasi pemakaian Pinia untuk shared state Vue. Temuan pencarian yang tidak sesuai konteks tidak digunakan sebagai dasar keputusan.
+Audit mencakup pemeriksaan source/dependensi, build, dan tes existing.
 
 **Pemeriksaan visual belum terverifikasi.** Browser access host tidak tersedia. Percobaan pemeriksaan melalui Chrome dihentikan alat computer-use karena URL browser tidak dapat dipastikan dengan cukup yakin untuk menerapkan kebijakan. Tidak dilakukan percobaan browser lanjutan melalui jalur lain.
 
@@ -49,8 +49,7 @@ C:\Users\danuc\.codex\backups\ast-drivehub\20261118-081739-before-v4-stage-1\
 ├── manifest.json
 └── evidence\
     ├── source-inventory.json
-    ├── baseline-checks.json
-    └── impeccable-source-scan.json
+    └── baseline-checks.json
 ```
 
 Snapshot `workspace.zip` dibuat sebelum laporan/perubahan tahap ini, berisi **1.246 berkas**, sekitar 10,9 MB sebelum kompresi dan 5,2 MB setelah kompresi. Metadata Git ikut disimpan; HEAD saat snapshot adalah commit awal `01fe4e8`. Snapshot juga menyimpan pekerjaan yang belum masuk Git, sehingga pemulihan tidak bergantung pada HEAD tersebut saja.
@@ -247,14 +246,6 @@ Hal yang sudah baik dan perlu dibawa ke desain baru:
 - Skip link/main landmark, nama navigasi/aria-current, ikon dekoratif, dan primitive dialog Reka sudah ada.
 - Meta viewport `viewport-fit=cover`, `lang="id"`, dan kemampuan zoom sudah tepat.
 
-Scan Impeccable:
-
-```text
-impeccable.cmd detect --json resources/js resources/css/app.css resources/views/app.blade.php
-```
-
-Scan selesai dengan exit 2 dan **satu warning `overused-font`** pada deklarasi Geist di `app.css:5`. Triage: rekomendasi karakter tipografi untuk Tahap 2, bukan kegagalan fungsi atau aksesibilitas. Tidak mengganti font otomatis dari warning tersebut. JSON mentah tersimpan di folder evidence.
-
 Penilaian lima dimensi: aksesibilitas mempunyai fondasi semantik dan risiko source; performa mempunyai build sukses tetapi belum pengukuran runtime; theming mempunyai token tetapi belum palet yang diminta; responsif mempunyai gap spesifikasi teridentifikasi; integritas implementasi masih mengikuti produk legacy. **Skor 0–20 tidak diberikan karena pemeriksaan rendering belum tersedia.**
 
 ## 9. Peta layar target V4
@@ -407,7 +398,6 @@ Demo dapat menunjukkan opsi PROPOSED yang jelas dan mudah diganti. Jangan membaw
 7. Setelah tidak ada pemanggil aktif, lepaskan halaman dan komponen Trip/Business Trip/fleet/QR. Periksa impor dan type graph sebelum melepas reducer, mock, types, dan compatibility replay-nya. Cakupan tes lama dipindahkan mengikuti perilaku pengganti, bukan dihapus untuk menghindari kegagalan.
 8. **Tahap 7:** uji skenario A–J dan AC-01–40, audit visual kedua skill, bersihkan sisa legacy, siapkan reset/preset demo dan alur presentasi.
 
-Urutan pemeriksaan desain yang relevan: `$impeccable shape` untuk keputusan layar, `$impeccable colorize` untuk palet, `$impeccable adapt` untuk viewport/safe area, `$impeccable harden` untuk state/exception, `$impeccable audit` setelah implementasi, lalu `$impeccable polish` pada hasil akhir. Seluruhnya tetap dipakai bersama guidance UI UX Pro Max dan konteks Vue/Tailwind project.
 
 Gate sebelum menyatakan migrasi siap presentasi:
 

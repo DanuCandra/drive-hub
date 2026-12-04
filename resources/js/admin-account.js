@@ -1,9 +1,8 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 
 export function initializeAccount() {
     const form = document.getElementById('admin-password-form');
-    const success = document.getElementById('admin-password-success');
-    const failure = document.getElementById('admin-password-error');
     let busy = false;
     function visible(element, show) {
         element.hidden = !show;
@@ -27,8 +26,6 @@ export function initializeAccount() {
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (busy) return;
-        visible(success, false);
-        visible(failure, false);
         form.querySelectorAll('[data-field-error]').forEach((element) => {
             visible(element, false);
             form.elements.namedItem(element.dataset.fieldError).classList.remove('is-invalid');
@@ -78,13 +75,12 @@ export function initializeAccount() {
                     button.querySelector('i').classList.replace('tabler-eye', 'tabler-eye-off');
                 },
             );
-            visible(success, true);
+            notify('success', 'Kata sandi diperbarui.');
         } catch (error) {
             const errors = apiErrors(error);
             invalid = fieldErrors(errors);
             if (!Object.keys(errors).length) {
-                failure.textContent = apiMessage(error);
-                visible(failure, true);
+                notify('error', apiMessage(error));
             }
         } finally {
             busy = false;

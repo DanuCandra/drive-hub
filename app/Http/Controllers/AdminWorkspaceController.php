@@ -2,15 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\AttendanceReport;
+use App\Mail\AttendanceReportMail;
 use App\Models\Driver;
 use App\Models\Location;
 use App\Models\Passenger;
+use App\MonthlyReportPeriod;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AdminWorkspaceController extends Controller
 {
@@ -27,28 +32,30 @@ class AdminWorkspaceController extends Controller
         $abilities = $role === 'ga'
             ? DB::table('role_permissions')->where('role', 'ga')->pluck('ability')->all()
             : [];
-        $sections = collect([
+        $sections = collect($role === 'security' ? [
+            'overview' => ['label' => 'Clock Out', 'icon' => 'clock', 'group' => 'workspace', 'enabled' => true],
+            'account' => ['label' => 'Akun Saya', 'icon' => 'user', 'group' => 'personal', 'enabled' => true],
+        ] : [
             'overview' => ['label' => 'Ringkasan', 'icon' => 'dashboard', 'group' => 'workspace', 'ability' => 'dashboard.view', 'enabled' => true],
             'services' => ['label' => 'Layanan Hari Ini', 'icon' => 'route', 'group' => 'operational', 'ability' => 'services.view'],
-            'attendance' => ['label' => 'Absensi Driver', 'icon' => 'clock', 'group' => 'operational', 'ability' => 'attendance.view', 'enabled' => true],
+            'attendance' => ['label' => 'Absensi Driver', 'icon' => 'clock', 'group' => 'operational', 'ability' => 'attendance.view'],
             'accounts' => ['label' => 'Akun', 'icon' => 'users', 'group' => 'master', 'ability' => 'master.accounts.view', 'enabled' => true],
             'drivers' => ['label' => 'Driver', 'icon' => 'user', 'group' => 'master', 'ability' => 'master.drivers.view', 'enabled' => true],
-            'users' => ['label' => 'User', 'icon' => 'users', 'group' => 'master', 'ability' => 'master.passengers.view', 'enabled' => true],
+            'users' => ['label' => 'User', 'icon' => 'users', 'group' => 'master', 'ability' => 'master.passengers.view'],
             'vehicles' => ['label' => 'Kendaraan', 'icon' => 'car', 'group' => 'master', 'ability' => 'master.vehicles.view', 'enabled' => true],
-            'locations' => ['label' => 'Lokasi', 'icon' => 'location', 'group' => 'master', 'ability' => 'master.locations.view', 'enabled' => true],
-            'reports' => ['label' => 'Laporan', 'icon' => 'chart', 'group' => 'report', 'ability' => 'reports.view', 'enabled' => true],
+            'locations' => ['label' => 'Lokasi', 'icon' => 'location', 'group' => 'master', 'ability' => 'master.locations.view'],
+            'reports' => ['label' => 'Laporan', 'icon' => 'chart', 'group' => 'report', 'ability' => 'reports.view'],
             'access' => ['label' => 'Role & Hak Akses', 'icon' => 'shield', 'group' => 'system', 'ability' => 'access.view', 'enabled' => true],
             'audit' => ['label' => 'Audit Log', 'icon' => 'activity', 'group' => 'system', 'ability' => 'audit.view'],
-            'settings' => ['label' => 'Pengaturan', 'icon' => 'settings', 'group' => 'system', 'ability' => 'settings.view'],
+            'settings' => ['label' => 'Server SMTP', 'icon' => 'settings', 'group' => 'configuration', 'it_only' => true, 'enabled' => true],
+            'report-schedules' => ['label' => 'Jadwal Email Laporan', 'icon' => 'calendar', 'group' => 'configuration', 'ability' => 'settings.view'],
             'account' => ['label' => 'Akun Saya', 'icon' => 'user', 'group' => 'personal', 'enabled' => true],
         ])->map(fn (array $item): array => $item + ['enabled' => false])
             ->filter(fn (array $item): bool => $role === 'it' || (! ($item['it_only'] ?? false)
                 && (! isset($item['ability']) || in_array($item['ability'], $abilities, true))));
 
-        if ($section === 'overview') {
-            if (! $actor->can('dashboard.view')) {
-                return redirect()->route('admin.workspace', ['role' => $role, 'section' => 'account']);
-            }
+        if ($section === 'overview' && $role === 'ga' && ! $actor->can('dashboard.view')) {
+            return redirect()->route('admin.workspace', ['role' => $role, 'section' => 'account']);
         }
         abort_unless($sections->has($section) && $sections->get($section)['enabled'], 404);
         $initials = Str::of($actor->name)->squish()->explode(' ')->filter()
@@ -126,6 +133,30 @@ class AdminWorkspaceController extends Controller
         $monthlyReportDriver = Driver::with('user:id,name,nik')->findOrFail($driver);
 
         return $this->workspace($request, $role, 'reports', ['monthlyReportDriver' => $monthlyReportDriver]);
+    }
+
+    public function dailyEmailPreview(Request $request, string $role, AttendanceReport $report): Response
+    {
+        $user = $request->user();
+        abort_unless($user->role === $role && $user->can('settings.view') && $user->can('reports.view'), 403);
+        $date = now('Asia/Jakarta')->subDay()->toDateString();
+        $email = new AttendanceReportMail($date, $report->dailySummary($date), $report->filename('daily', $date, $date));
+
+        return response($email->render())->header('Cache-Control', 'no-store, private');
+    }
+
+    public function monthlyEmailWorkbook(Request $request, string $role, AttendanceReport $report): BinaryFileResponse
+    {
+        $user = $request->user();
+        abort_unless($user->role === $role && $user->can('settings.view') && $user->can('reports.view') && $user->can('reports.export'), 403);
+        $schedule = DB::table('report_schedules')->where('code', 'MONTHLY')->first();
+        [$from, $to] = MonthlyReportPeriod::range(CarbonImmutable::now($schedule->timezone ?? 'Asia/Jakarta'), $schedule);
+        $file = $report->monthlyWorkbook($from, $to);
+
+        return response()->download($file['path'], $file['filename'], [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'no-store, private',
+        ])->deleteFileAfterSend(true);
     }
 
     public function legacy(Request $request, ?string $path = null): RedirectResponse

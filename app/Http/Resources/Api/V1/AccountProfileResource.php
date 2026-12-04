@@ -24,14 +24,11 @@ class AccountProfileResource extends JsonResource
                     'id' => (string) $passenger->id,
                     'nik' => (string) $passenger->user->nik,
                     'name' => $passenger->user->name,
-                    'origin_type' => $passenger->default_origin_type,
                     'mess_name' => $passenger->messLocation?->name,
                 ])->values()->all(),
             ],
             'passenger' => $passenger === null ? null : [
                 'id' => (string) $passenger->id,
-                'origin_type' => $passenger->default_origin_type,
-                'pickup_time' => $passenger->pickup_time === null ? null : substr($passenger->pickup_time, 0, 5),
                 'mess' => $passenger->messLocation === null ? null : [
                     'id' => (string) $passenger->messLocation->id,
                     'name' => $passenger->messLocation->name,

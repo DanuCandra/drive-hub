@@ -32,23 +32,35 @@ class SqlServerMigrationSqlTest extends TestCase
         $this->assertStringContainsString('create unique index users_email_unique on users (email) where email is not null', $sql);
     }
 
-    public function test_attendance_storage_preserves_full_timestamps_nonnegative_values_and_valid_json(): void
+    public function test_session_time_is_full_precision_and_duration_is_checked_against_recognized_times(): void
     {
         $sql = $this->normalizeSql(implode("\n", $this->compileMigrations()));
 
-        $this->assertStringContainsString('calculated_start_at datetime2(6) null', $sql);
-        $this->assertStringContainsString('calculated_end_at datetime2(6) null', $sql);
-        $this->assertStringContainsString('confirmed_at datetime2(6) not null', $sql);
-        $this->assertStringContainsString('standard_outbound_minutes int null', $sql);
-        $this->assertStringContainsString('standard_return_minutes int null', $sql);
+        $this->assertStringContainsString('recognized_start_at datetime2(6) not null', $sql);
+        $this->assertStringContainsString('recognized_end_at datetime2(6) null', $sql);
+        $this->assertStringContainsString('recognized_duration_minutes = datediff_big(microsecond, recognized_start_at, recognized_end_at) / 60000000', $sql);
+        $this->assertStringContainsString('create unique index work_sessions_one_active_per_driver on work_sessions (driver_id) where recognized_end_at is null', $sql);
+    }
 
-        foreach (['radius_meters', 'outbound_minutes', 'return_minutes', 'calculated_duration_minutes', 'recognized_duration_minutes', 'standard_outbound_minutes', 'standard_return_minutes', 'before_duration_minutes', 'after_duration_minutes'] as $column) {
-            $this->assertStringContainsString($column.' >= 0', $sql);
-        }
+    public function test_clock_out_evidence_distinguishes_user_gps_from_security_master_location(): void
+    {
+        $sql = $this->normalizeSql(implode("\n", $this->compileMigrations()));
 
-        foreach (['selection_snapshot', 'evidence', 'before_values', 'after_values'] as $column) {
-            $this->assertStringContainsString($column.' is null or isjson('.$column.') = 1', $sql);
-        }
+        $this->assertStringContainsString("actor_role = 'user' and location_type = 'mess' and location_source = 'gps'", $sql);
+        $this->assertStringContainsString("actor_role = 'security' and location_type = 'ast' and location_source = 'master'", $sql);
+        $this->assertStringContainsString('foreign key (return_assignment_id, work_session_id) references return_assignments (id, work_session_id)', $sql);
+        $this->assertStringContainsString('distance_meters between 0 and radius_meters_snapshot', $sql);
+        $this->assertStringContainsString('isjson(selection_snapshot) = 1', $sql);
+        $this->assertStringContainsString('create unique index return_assignments_one_current_per_session on return_assignments (work_session_id) where superseded_at is null', $sql);
+    }
+
+    public function test_security_role_and_report_rescheduling_are_part_of_the_new_schema(): void
+    {
+        $sql = $this->normalizeSql(implode("\n", $this->compileMigrations()));
+
+        $this->assertStringContainsString("role in ('it', 'ga', 'driver', 'user', 'security')", $sql);
+        $this->assertStringContainsString('send_on_date > eomonth(period_to_month)', $sql);
+        $this->assertSame(2, substr_count($sql, 'send_time_version bigint'));
     }
 
     public function test_rollback_drops_the_filtered_email_index_before_restoring_the_original_column(): void
@@ -65,17 +77,15 @@ class SqlServerMigrationSqlTest extends TestCase
         $this->assertGreaterThan($restoreColumn, $restoreUnique);
     }
 
-    public function test_sync_storage_preserves_device_time_and_nullable_unique_confirmation_links(): void
+    public function test_sync_storage_preserves_device_time_and_nullable_unique_attendance_links(): void
     {
         $sql = $this->normalizeSql(implode("\n", $this->compileMigrations()));
 
         $this->assertStringContainsString('client_recorded_at datetime2(6) not null', $sql);
         $this->assertStringContainsString('received_at datetime2(6) not null', $sql);
         $this->assertStringContainsString('create unique index sync_events_client_event_id_unique', $sql);
-        $this->assertStringContainsString('create unique index service_confirmations_sync_event_unique on service_confirmations (sync_event_id) where sync_event_id is not null', $sql);
+        $this->assertStringContainsString('create unique index attendance_events_sync_event_unique on attendance_events (sync_event_id) where sync_event_id is not null', $sql);
         $this->assertStringContainsString('base_version is null or base_version >= 0', $sql);
-        $this->assertStringContainsString('alter table work_sessions alter column created_at datetime2(6) null', $sql);
-        $this->assertStringContainsString('alter table drivers alter column updated_at datetime2(6) null', $sql);
     }
 
     /**
@@ -86,8 +96,12 @@ class SqlServerMigrationSqlTest extends TestCase
     private function compileMigrations(string $direction = 'up'): array
     {
         $originalContainer = Container::getInstance();
-        $originalSchema = Schema::getFacadeRoot();
-        Container::setInstance(new Container);
+        $originalApplication = Schema::getFacadeApplication();
+        $originalSchema = $originalApplication?->bound('db.schema') ? Schema::getFacadeRoot() : null;
+        $compileContainer = new Container;
+        Container::setInstance($compileContainer);
+        Schema::setFacadeApplication($compileContainer);
+        Schema::clearResolvedInstance('db.schema');
 
         $pdo = $this->createMock(PDO::class);
         $pdo->expects($this->never())->method('prepare');
@@ -123,13 +137,12 @@ class SqlServerMigrationSqlTest extends TestCase
                 $queries,
             );
         } finally {
-            if ($originalSchema === null) {
-                Schema::clearResolvedInstance('db.schema');
-            } else {
+            Schema::clearResolvedInstance('db.schema');
+            Schema::setFacadeApplication($originalApplication);
+            Container::setInstance($originalContainer);
+            if ($originalSchema !== null) {
                 Schema::swap($originalSchema);
             }
-
-            Container::setInstance($originalContainer);
         }
     }
 

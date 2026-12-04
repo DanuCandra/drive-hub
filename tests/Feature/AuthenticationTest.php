@@ -52,7 +52,7 @@ class AuthenticationTest extends TestCase
 
     public static function refusedCredentials(): array
     {
-        return ['wrong password' => ['driver', true, 'wrong'], 'inactive' => ['user', false, 'password'], 'unknown role' => ['other', true, 'password']];
+        return ['wrong password' => ['driver', true, 'wrong'], 'inactive' => ['user', false, 'password'], 'inactive security' => ['security', false, 'password'], 'unknown role' => ['other', true, 'password']];
     }
 
     public function test_unknown_nik_and_missing_fields_do_not_create_a_session(): void
@@ -89,7 +89,7 @@ class AuthenticationTest extends TestCase
     public static function rolePaths(): array
     {
         $cases = [];
-        foreach (['driver', 'user', 'ga', 'it'] as $role) {
+        foreach (User::ROLES as $role) {
             foreach (['driver', 'user', 'review'] as $area) {
                 $cases[$role.' to '.$area] = [$role, '/'.$area.'/account', $area === 'review' ? in_array($role, ['ga', 'it'], true) : $role === $area];
             }
@@ -102,7 +102,7 @@ class AuthenticationTest extends TestCase
     {
         $this->getJson('/api/v1/auth/me')->assertUnauthorized();
         $this->patchJson('/api/v1/auth/password', [])->assertUnauthorized();
-        $this->get('/driver')->assertRedirect('/login');
+        $this->get('/driver')->assertRedirect(route('login', ['next' => '/driver']));
         $user = User::factory()->driver()->create();
         $this->actingAs($user);
         $user->forceFill(['is_active' => false])->save();
@@ -118,6 +118,17 @@ class AuthenticationTest extends TestCase
         $this->assertNotSame('old-token', session()->token());
         Auth::forgetGuards();
         $this->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
+
+    public function test_cached_clients_cannot_open_or_mutate_retired_attendance_flows(): void
+    {
+        $this->actingAs(User::factory()->driver()->create());
+
+        $this->getJson('/api/v1/portal/overview')->assertGone();
+        $this->postJson('/api/v1/portal/early-clock-in')->assertGone();
+        $this->postJson('/api/v1/portal/departure/drive-in')->assertGone();
+        $this->postJson('/api/v1/portal/sessions/1/clock-out')->assertGone();
+        $this->getJson('/api/v1/auth/me')->assertOk();
     }
 
     public function test_password_change_hashes_the_new_password_and_never_audits_secrets(): void

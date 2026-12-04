@@ -20,7 +20,7 @@
             <div class="layout-container">
                 <aside id="layout-menu" class="layout-menu menu-vertical menu" data-bs-theme="dark" aria-label="Navigasi utama">
                     <div class="app-brand demo">
-                        <a class="app-brand-link" href="{{ route('admin.workspace', ['role' => $role]) }}" aria-label="DriveHub, Ringkasan">
+                        <a class="app-brand-link" href="{{ route('admin.workspace', ['role' => $role]) }}" aria-label="DriveHub, beranda">
                             <span class="app-brand-logo demo ast-brand-mark" aria-hidden="true"></span>
                             <span class="app-brand-text demo menu-text fw-bold ms-3">DriveHub</span>
                         </a>
@@ -31,12 +31,12 @@
                     </div>
                     <div class="menu-inner-shadow"></div>
                     <ul class="menu-inner py-1">
-                        @foreach (['workspace' => null, 'operational' => 'Operasional', 'master' => 'Master Data', 'report' => null, 'system' => 'Sistem', 'personal' => null] as $group => $label)
+                        @foreach (['workspace' => null, 'operational' => 'Operasional', 'master' => 'Master Data', 'report' => null, 'system' => 'Sistem', 'configuration' => 'Pengaturan', 'personal' => null] as $group => $label)
                             @php($items = $navigation->where('group', $group))
                             @if ($items->isNotEmpty())
-                                @if ($group === 'master')
-                                    <li class="menu-item @if ($page['group'] === 'master') active open @endif">
-                                        <a href="#" class="menu-link menu-toggle" aria-expanded="{{ $page['group'] === 'master' ? 'true' : 'false' }}"><i class="menu-icon icon-base ti tabler-database" aria-hidden="true"></i><div>Master Data</div></a>
+                                @if (in_array($group, ['master', 'configuration'], true))
+                                    <li class="menu-item @if ($page['group'] === $group) active open @endif">
+                                        <a href="#" class="menu-link menu-toggle" aria-expanded="{{ $page['group'] === $group ? 'true' : 'false' }}"><i class="menu-icon icon-base ti {{ $group === 'master' ? 'tabler-database' : 'tabler-settings' }}" aria-hidden="true"></i><div>{{ $label }}</div></a>
                                         <ul class="menu-sub">
                                             @foreach ($items as $key => $item)
                                                 <li class="menu-item @if (! $item['enabled']) disabled @elseif ($section === $key) active @endif">
@@ -100,7 +100,7 @@
                             <nav aria-label="Breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="{{ route('admin.workspace', ['role' => $role]) }}">Dashboard {{ $profile['role'] }}</a></li><li class="breadcrumb-item active" aria-current="page">{{ $page['label'] }}</li></ol></nav>
                             <div class="d-flex align-items-center justify-content-between flex-wrap gap-4 mb-6"><h1 class="h4 mb-0">{{ $page['label'] }}</h1>@isset($actions)<div>{{ $actions }}</div>@endisset</div>
                             @else
-                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-4 mb-6"><h1 class="h4 mb-0">Ringkasan</h1><span class="text-body-secondary">{{ $date }}</span></div>
+                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-4 mb-6"><h1 class="h4 mb-0">{{ $page['label'] }}</h1><span class="text-body-secondary">{{ $date }}</span></div>
                             @endif
                             {{ $slot }}
                         </main>

@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import { escapeTableText as escape } from './admin-datatables';
 
 export function initializeEarlyAttendance(root, { reload, isBusy, onBusy }) {
@@ -10,7 +11,6 @@ export function initializeEarlyAttendance(root, { reload, isBusy, onBusy }) {
     const form = document.getElementById('early-review-form');
     const save = document.getElementById('early-review-save');
     const notes = document.getElementById('early-review-notes');
-    const error = document.getElementById('early-review-error');
     const refresh = document.getElementById('early-review-reload');
     let data = null,
         decision = null,
@@ -52,7 +52,6 @@ export function initializeEarlyAttendance(root, { reload, isBusy, onBusy }) {
             notes.value = '';
             save.textContent = approved ? 'Setujui' : 'Tolak';
             save.disabled = false;
-            visible(error, false);
             visible(refresh, false);
             modal.show();
         }),
@@ -72,7 +71,6 @@ export function initializeEarlyAttendance(root, { reload, isBusy, onBusy }) {
         save.disabled = true;
         save.textContent = 'Menyimpan…';
         notes.disabled = true;
-        visible(error, false);
         try {
             await http.get('/auth/csrf-cookie');
             await http.post(root.dataset.earlyUrl, {
@@ -82,15 +80,14 @@ export function initializeEarlyAttendance(root, { reload, isBusy, onBusy }) {
             saving = false;
             modal.hide();
             await reload();
-            const success = document.getElementById('attendance-review-success');
-            success.textContent =
+            notify(
+                'success',
                 decision.decision === 'approved'
                     ? 'Absen lebih awal disetujui.'
-                    : 'Absen lebih awal ditolak.';
-            visible(success, true);
+                    : 'Absen lebih awal ditolak.',
+            );
         } catch (failure) {
-            error.textContent = Object.values(apiErrors(failure)).flat()[0] ?? apiMessage(failure);
-            visible(error, true);
+            notify('error', Object.values(apiErrors(failure)).flat()[0] ?? apiMessage(failure));
             const stale = failure.response?.status === 409;
             visible(refresh, stale);
             save.disabled = stale;

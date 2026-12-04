@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 
 export async function initializePermissions() {
     const root = document.getElementById('admin-permissions');
@@ -8,9 +9,7 @@ export async function initializePermissions() {
     const search = document.getElementById('permissions-search');
     const save = document.getElementById('permissions-save');
     const reset = document.getElementById('permissions-reset');
-    const error = document.getElementById('permissions-form-error');
     const reload = document.getElementById('permissions-reload');
-    const success = document.getElementById('permissions-success');
     const dirtyBadge = document.getElementById('permissions-dirty');
     const icons = {
         Utama: 'smart-home',
@@ -217,8 +216,7 @@ export async function initializePermissions() {
             const response = await http.get(root.dataset.url);
             data = response.data.data;
             render();
-            visible(error, false);
-            visible(success, false);
+            visible(reload, false);
             state('ready');
         } catch (reason) {
             root.querySelector('[data-permissions-error]').textContent = apiMessage(reason);
@@ -246,13 +244,11 @@ export async function initializePermissions() {
                 checks(menu).forEach((check) => (check.checked = false));
             else if (input.checked) menu.querySelector('[data-action="view"]').checked = true;
         } else return;
-        visible(success, false);
         updateControls();
     });
     reset?.addEventListener('click', () => {
         render();
-        visible(error, false);
-        visible(success, false);
+        visible(reload, false);
     });
     document.getElementById('permissions-retry').addEventListener('click', () => void load());
     reload.addEventListener('click', () => void load());
@@ -267,8 +263,7 @@ export async function initializePermissions() {
         const values = { permissions: selectedValues(), revision: data.revision };
         busy = true;
         form.setAttribute('aria-busy', 'true');
-        visible(error, false);
-        visible(success, false);
+        visible(reload, false);
         updateControls();
         save.querySelector('span').textContent = 'Menyimpan...';
         try {
@@ -276,12 +271,10 @@ export async function initializePermissions() {
             const response = await http.put(root.dataset.url, values);
             data = response.data.data;
             render();
-            visible(success, true);
+            notify('success', 'Hak akses disimpan.');
         } catch (reason) {
-            document.getElementById('permissions-error-message').textContent =
-                Object.values(apiErrors(reason)).flat()[0] ?? apiMessage(reason);
+            notify('error', Object.values(apiErrors(reason)).flat()[0] ?? apiMessage(reason));
             visible(reload, reason.response?.status === 409);
-            visible(error, true);
         } finally {
             busy = false;
             form.setAttribute('aria-busy', 'false');

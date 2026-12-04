@@ -54,7 +54,7 @@ const assignment = computed(() => {
     return {
         name: driver?.name ?? 'Belum diatur',
         vehicle: vehicle ? `${vehicle.model} · ${vehicle.plate_number}` : undefined,
-        origin: passenger.mess?.name ?? passenger.origin_type,
+        origin: passenger.mess?.name,
     };
 });
 const initials = computed(() =>

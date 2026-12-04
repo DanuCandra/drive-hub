@@ -15,8 +15,7 @@
             @endif
         </div>
         <div class="card-body pt-6">
-            <div class="alert alert-success d-none" id="permissions-success" role="status" hidden>Hak akses disimpan.</div>
-            <div class="alert alert-danger d-none" id="permissions-form-error" role="alert" hidden><p class="mb-0" id="permissions-error-message"></p><button type="button" class="btn btn-label-danger mt-3 d-none" id="permissions-reload" hidden>Muat ulang</button></div>
+            <button type="button" class="btn btn-label-danger mb-4 d-none" id="permissions-reload" hidden>Muat ulang</button>
             <div class="row mb-6"><div class="col-md-6"><div class="input-group input-group-merge"><span class="input-group-text"><i class="icon-base ti tabler-search icon-20px" aria-hidden="true"></i></span><input class="form-control" type="search" id="permissions-search" placeholder="Cari menu" aria-label="Cari menu hak akses" autocomplete="off" maxlength="100" aria-controls="permissions-options"></div></div></div>
             <div id="permissions-options" class="d-flex flex-column gap-6"></div>
             <div class="text-center py-12 d-none" id="permissions-empty" role="status" hidden><i class="icon-base ti tabler-search icon-32px text-body-secondary mb-3" aria-hidden="true"></i><p class="mb-0 text-body-secondary">Menu tidak ditemukan.</p></div>

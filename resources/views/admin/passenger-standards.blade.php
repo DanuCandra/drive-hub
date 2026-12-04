@@ -6,8 +6,7 @@
         <div class="card-header sticky-element bg-label-secondary d-flex align-items-center justify-content-between flex-wrap gap-4"><h5 class="mb-0">Standar waktu</h5><div class="d-flex gap-3"><a class="btn btn-outline-primary" href="{{ route('admin.workspace',['role'=>$role,'section'=>'users']) }}"><i class="icon-base ti tabler-arrow-left icon-18px me-2" aria-hidden="true"></i>Kembali</a><button class="btn btn-outline-secondary d-none" id="standard-reset" type="button" disabled hidden>Batal</button><button class="btn btn-primary d-none" id="standard-save" type="submit" disabled hidden>Simpan</button></div></div>
         <div class="card-body pt-6">
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-4 mb-6"><div><h5 id="standard-user" class="mb-1"></h5><span id="standard-user-info" class="text-body-secondary"></span></div><span class="badge bg-label-warning d-none" id="standard-dirty" role="status" hidden>Belum disimpan</span></div>
-            <div class="alert alert-success d-none" id="standard-success" role="status" hidden>Standar waktu disimpan.</div>
-            <div class="alert alert-danger d-none" id="standard-error" role="alert" hidden><p id="standard-error-text" class="mb-0"></p><button class="btn btn-label-danger mt-3 d-none" id="standard-reload" type="button" hidden>Muat ulang</button></div>
+            <button class="btn btn-label-danger mb-4 d-none" id="standard-reload" type="button" hidden>Muat ulang</button>
             <div id="standard-ast" class="row g-6 d-none" hidden>
                 <div class="col-md-6">
                     <label class="form-label" for="standard-outbound">AST → User</label>

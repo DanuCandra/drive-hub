@@ -4,7 +4,6 @@
         <a class="btn btn-outline-primary" href="{{ route('admin.workspace', ['role'=>$role,'section'=>'attendance']) }}"><i class="icon-base ti tabler-arrow-left icon-18px me-2" aria-hidden="true"></i>Kembali</a>
         <button class="btn btn-label-secondary" type="button" id="attendance-detail-refresh"><i class="icon-base ti tabler-refresh icon-18px me-2" aria-hidden="true"></i>Perbarui</button>
     </div>
-    <div id="attendance-review-success" class="alert alert-success d-none" role="status" hidden></div>
     <div data-detail-state="loading" class="card p-6 placeholder-glow" role="status">@foreach(range(1,5) as $row)<div class="placeholder col-12 mb-4 py-3" aria-hidden="true"></div>@endforeach<span class="visually-hidden">Memuat detail absensi…</span></div>
     <div data-detail-state="error" class="alert alert-danger d-none" role="alert" hidden><p id="attendance-detail-error"></p><button class="btn btn-primary" id="attendance-detail-retry" type="button">Coba lagi</button></div>
     <div data-detail-state="ready" class="d-none" hidden>
@@ -80,7 +79,6 @@
         <div class="mb-4"><label class="form-label" for="attendance-correction-end">Pulang (WIB)</label><input class="form-control" type="datetime-local" id="attendance-correction-end" step="1" required></div>
         <div class="mb-4"><label class="form-label" for="attendance-correction-notes">Catatan <span class="text-body-secondary">(opsional)</span></label><textarea class="form-control" id="attendance-correction-notes" maxlength="1000" rows="3"></textarea></div>
         <div class="d-flex justify-content-between gap-3 border-top pt-4"><span class="text-body-secondary">Waktu Kerja</span><span class="fw-medium" id="attendance-correction-duration" aria-live="polite">—</span></div>
-        <div class="alert alert-danger mt-4 mb-0 d-none" id="attendance-correction-error" role="alert" hidden></div>
         <button class="btn btn-outline-secondary mt-4 d-none" type="button" id="attendance-correction-reload" hidden>Muat ulang</button>
     </form>
     <x-slot:footer><button class="btn btn-label-secondary" type="button" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" type="submit" form="attendance-correction-form" id="attendance-correction-save">Simpan koreksi</button></x-slot:footer>
@@ -91,7 +89,6 @@
     <form id="early-review-form">
         <p class="text-body-secondary" id="early-review-description"></p>
         <div class="mb-4"><label class="form-label" for="early-review-notes">Catatan <span class="text-body-secondary">(opsional)</span></label><textarea class="form-control" id="early-review-notes" maxlength="1000" rows="3"></textarea></div>
-        <div class="alert alert-danger d-none" id="early-review-error" role="alert" hidden></div>
         <button class="btn btn-outline-secondary d-none" type="button" id="early-review-reload" hidden>Muat ulang</button>
     </form>
     <x-slot:footer><button class="btn btn-label-secondary" type="button" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" type="submit" form="early-review-form" id="early-review-save">Simpan</button></x-slot:footer>

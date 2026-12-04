@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import {
     templateTableLayout,
     templateTableResponsive,
@@ -132,7 +133,7 @@ export async function initializeAccounts() {
                 data: 'role',
                 render: (value, type) =>
                     type === 'display'
-                        ? `<span class="text-truncate d-flex align-items-center text-heading"><i class="icon-base ti tabler-${{ it: 'device-desktop', ga: 'shield-check', driver: 'steering-wheel', user: 'user' }[value] ?? 'user'} icon-md text-primary me-2" aria-hidden="true"></i>${escape({ it: 'IT', ga: 'GA', driver: 'Driver', user: 'User' }[value] ?? 'Belum diatur')}</span>`
+                        ? `<span class="text-truncate d-flex align-items-center text-heading"><i class="icon-base ti tabler-${{ it: 'device-desktop', ga: 'shield-check', driver: 'steering-wheel', user: 'user', security: 'shield' }[value] ?? 'user'} icon-md text-primary me-2" aria-hidden="true"></i>${escape({ it: 'IT', ga: 'GA', driver: 'Driver', user: 'User', security: 'Security' }[value] ?? 'Belum diatur')}</span>`
                         : value,
             },
             {
@@ -173,7 +174,6 @@ export async function initializeAccounts() {
             el.removeAttribute('aria-invalid');
         });
         form.querySelectorAll('[data-error]').forEach((el) => message(el, ''));
-        message(form.querySelector('[data-form-error]'), '');
     }
     function open(account = null) {
         const readonly = !!account && !canEdit;
@@ -228,7 +228,6 @@ export async function initializeAccounts() {
         if (btn.dataset.action === 'edit') open(account);
         else {
             selected = account;
-            message(document.getElementById('account-delete-error'), '');
             document.getElementById('account-delete-text').textContent =
                 `Hapus akun ${account.name} (${account.nik})?`;
             deletion.show();
@@ -253,7 +252,7 @@ export async function initializeAccounts() {
             if (selected) await http.put(root.dataset.url + '/' + selected.id, values);
             else await http.post(root.dataset.url, values);
             editor.hide();
-            message(document.getElementById('account-feedback'), 'Akun disimpan.');
+            notify('success', 'Akun disimpan.');
             await load();
         } catch (error) {
             const errors = apiErrors(error);
@@ -266,7 +265,7 @@ export async function initializeAccounts() {
                 message(output, items[0]);
                 invalid ??= input;
             }
-            if (!invalid) message(form.querySelector('[data-form-error]'), apiMessage(error));
+            if (!invalid) notify('error', apiMessage(error));
         } finally {
             setBusy(false, editorElement);
             form.querySelector('[data-save]').textContent = 'Simpan';
@@ -284,11 +283,11 @@ export async function initializeAccounts() {
                 data: { revision: selected.revision },
             });
             deletion.hide();
-            message(document.getElementById('account-feedback'), 'Akun dihapus.');
+            notify('success', 'Akun dihapus.');
             if (rows.size === 1 && page > 1) page--;
             await load();
         } catch (error) {
-            message(document.getElementById('account-delete-error'), apiMessage(error));
+            notify('error', apiMessage(error));
         } finally {
             setBusy(false, deleteElement);
             btn.textContent = 'Hapus';

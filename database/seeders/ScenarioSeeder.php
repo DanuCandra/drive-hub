@@ -12,7 +12,7 @@ class ScenarioSeeder extends Seeder
         DevelopmentSeeder::ensureAllowed();
 
         DB::transaction(function (): void {
-            $this->call([DevelopmentSeeder::class, AttendanceScenarioSeeder::class, ReportScenarioSeeder::class]);
+            $this->call([DevelopmentSeeder::class, AttendanceScenarioSeeder::class]);
         });
     }
 }

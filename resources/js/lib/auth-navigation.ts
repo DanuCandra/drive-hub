@@ -30,5 +30,5 @@ export function signInDestination(value: unknown, role: AccountRole): string {
 }
 
 export function isAdminDestination(path: string): boolean {
-    return /^\/admin\/(?:it|ga)(?:[/?#]|$)/.test(path);
+    return /^\/admin\/(?:it|ga|security)(?:[/?#]|$)/.test(path);
 }

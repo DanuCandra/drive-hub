@@ -26,6 +26,7 @@ class AdminWorkspaceTest extends TestCase
     public function test_guests_are_sent_to_login_with_the_admin_return_path(): void
     {
         $this->get('/admin/it/account')->assertRedirect(route('login', ['next' => '/admin/it/account']));
+        $this->get('/admin/security')->assertRedirect(route('login', ['next' => '/admin/security']));
     }
 
     #[DataProvider('workspacePages')]
@@ -37,7 +38,7 @@ class AdminWorkspaceTest extends TestCase
             ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertViewIs('admin.workspace')->assertSee($title)
             ->assertSee('Siti Admin')->assertSee('000007')->assertSee('data-sidebar-toggle', false)
-            ->assertSee('href="'.route('admin.workspace', ['role' => $role, 'section' => 'reports']).'"', false)
+            ->assertSee('href="'.route('admin.workspace', ['role' => $role, 'section' => 'account']).'"', false)
             ->assertDontSee('id="app"', false)
             ->assertDontSee('3 Baru')->assertDontSee('Dwi Saputra');
     }
@@ -48,6 +49,7 @@ class AdminWorkspaceTest extends TestCase
         return [
             'IT home' => ['it', '', 'Ringkasan'], 'IT account' => ['it', '/account', 'Ganti kata sandi'],
             'GA home' => ['ga', '', 'Ringkasan'], 'GA account' => ['ga', '/account', 'Ganti kata sandi'],
+            'Security home' => ['security', '', 'Clock Out'], 'Security account' => ['security', '/account', 'Ganti kata sandi'],
         ];
     }
 
@@ -61,13 +63,25 @@ class AdminWorkspaceTest extends TestCase
     /** @return array<string, array{string, string}> */
     public static function refusedRoles(): array
     {
-        return ['Driver' => ['driver', 'it'], 'User' => ['user', 'ga'], 'GA to IT' => ['ga', 'it'], 'IT to GA' => ['it', 'ga']];
+        return ['Driver' => ['driver', 'it'], 'User' => ['user', 'ga'], 'GA to IT' => ['ga', 'it'], 'IT to GA' => ['it', 'ga'], 'Security to IT' => ['security', 'it'], 'Security to GA' => ['security', 'ga'], 'IT to Security' => ['it', 'security'], 'GA to Security' => ['ga', 'security'], 'Driver to Security' => ['driver', 'security'], 'User to Security' => ['user', 'security']];
+    }
+
+    public function test_security_shell_has_only_clock_out_and_account_and_cannot_use_admin_apis(): void
+    {
+        $this->actingAs(User::factory()->security()->create());
+
+        $response = $this->get('/admin/security')->assertOk()->assertDontSee('id="admin-summary"', false);
+        $this->assertSame(['overview', 'account'], $response->viewData('navigation')->keys()->all());
+        $this->get('/admin/security/reports')->assertNotFound();
+        $this->getJson('/api/v1/admin/overview')->assertForbidden();
+        $this->getJson('/api/v1/master/accounts')->assertForbidden();
+        $this->getJson('/api/v1/portal/overview')->assertForbidden();
     }
 
     public function test_ga_navigation_omits_it_only_and_ungranted_sections(): void
     {
         $this->seed(RolePermissionSeeder::class);
-        DB::table('role_permissions')->where('ability', 'master.vehicles.view')->delete();
+        DB::table('role_permissions')->whereIn('ability', ['master.vehicles.view', 'audit.view'])->delete();
         $account = User::factory()->ga()->create();
         $response = $this->actingAs($account)->get('/admin/ga')->assertOk();
         $navigation = $response->viewData('navigation');
@@ -82,13 +96,14 @@ class AdminWorkspaceTest extends TestCase
     {
         $account = User::factory()->it()->create();
         $response = $this->actingAs($account)->get('/admin/it')->assertOk();
-        foreach (['services', 'audit', 'settings'] as $section) {
+        foreach (['services', 'attendance', 'users', 'locations', 'reports', 'audit', 'report-schedules'] as $section) {
             $response->assertDontSee('href="'.route('admin.workspace', ['role' => 'it', 'section' => $section]).'"', false);
             $this->get('/admin/it/'.$section)->assertNotFound();
         }
         $response->assertSee('data-search-label="ringkasan"', false)
             ->assertSee('data-search-label="akun saya"', false)
-            ->assertSee('data-search-label="driver"', false);
+            ->assertSee('data-search-label="driver"', false)
+            ->assertSee('href="'.route('admin.workspace', ['role' => 'it', 'section' => 'settings']).'"', false);
     }
 
     public function test_unknown_sections_and_roles_are_not_exposed_and_master_writes_are_unavailable(): void
@@ -139,7 +154,7 @@ class AdminWorkspaceTest extends TestCase
                 return false;
             }
         });
-        $account = User::factory()->it()->create();
+        $account = User::factory()->security()->create();
         $this->actingAs($account)->post('/admin/logout')->assertStatus(419);
         $this->assertAuthenticatedAs($account);
         $this->get('/admin/logout')->assertMethodNotAllowed();
@@ -148,7 +163,7 @@ class AdminWorkspaceTest extends TestCase
         $this->assertGuest();
         $this->assertNotSame('logout-token', session()->token());
         Auth::forgetGuards();
-        $this->get('/admin/it')->assertRedirect(route('login', ['next' => '/admin/it']));
+        $this->get('/admin/security')->assertRedirect(route('login', ['next' => '/admin/security']));
     }
 
     public function test_inactive_accounts_cannot_keep_using_the_admin_workspace(): void

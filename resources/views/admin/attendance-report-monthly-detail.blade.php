@@ -40,7 +40,12 @@
             <form class="row g-4 align-items-end" data-report-filter>
                 <div class="col-sm-4 col-xl-3"><label for="report-detail-from" class="form-label">Tanggal mulai</label><input class="form-control" id="report-detail-from" name="date_from" type="date" value="{{ $today->copy()->startOfMonth()->toDateString() }}" required></div>
                 <div class="col-sm-4 col-xl-3"><label for="report-detail-to" class="form-label">Tanggal akhir</label><input class="form-control" id="report-detail-to" name="date_to" type="date" value="{{ $today->copy()->endOfMonth()->toDateString() }}" required></div>
-                <div class="col-sm-auto"><button class="btn btn-primary" type="submit">Tampilkan</button></div>
+                <div class="col-sm-auto d-flex gap-2 flex-wrap">
+                    <button class="btn btn-primary" type="submit">Tampilkan</button>
+                    @can('reports.export')
+                        <button class="btn btn-label-secondary" type="button" data-report-export="{{ route('api.v1.admin.reports.attendance.export', ['period' => 'daily', 'driver_id' => $monthlyReportDriver->id]) }}" disabled><i class="icon-base ti tabler-download icon-18px me-1" aria-hidden="true"></i><span>Unduh Excel</span></button>
+                    @endcan
+                </div>
             </form>
         </div>
         <div class="p-6 placeholder-glow" data-report-loading role="status">

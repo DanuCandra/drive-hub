@@ -66,6 +66,11 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes): array => ['role' => 'it']);
     }
 
+    public function security(): static
+    {
+        return $this->state(fn (array $attributes): array => ['role' => 'security']);
+    }
+
     public function inactive(): static
     {
         return $this->state(fn (array $attributes): array => ['is_active' => false]);

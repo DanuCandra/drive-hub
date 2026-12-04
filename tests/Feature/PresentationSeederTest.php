@@ -28,13 +28,13 @@ class PresentationSeederTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->assertSame('2026-11-24 12:00:00', now('Asia/Jakarta')->format('Y-m-d H:i:s'));
-        $this->assertDatabaseCount('users', 39);
+        $this->assertDatabaseCount('users', 26);
         $this->assertDatabaseCount('drivers', 15);
-        $this->assertDatabaseCount('passengers', 22);
+        $this->assertDatabaseCount('passengers', 8);
         $this->assertDatabaseCount('vehicles', 16);
-        $this->assertDatabaseCount('service_standards', 14);
-        $this->assertSame(0, DB::table('service_standards')->join('passengers', 'passengers.id', '=', 'service_standards.passenger_id')->where('default_origin_type', 'MESS')->count());
-        $this->assertDatabaseCount('role_permissions', 21);
+        $this->assertSame(1, DB::table('users')->where('role', 'security')->count());
+        $this->assertDatabaseHas('users', ['nik' => 'SEC001', 'role' => 'security', 'is_active' => true]);
+        $this->assertDatabaseHas('role_permissions', ['role' => 'ga', 'ability' => 'attendance.edit']);
         $this->assertDatabaseCount('locations', 7);
         $this->assertDatabaseCount('report_schedules', 2);
         $this->assertDatabaseCount('report_recipients', 2);
@@ -44,12 +44,11 @@ class PresentationSeederTest extends TestCase
         }
         foreach (DB::table('drivers')->get() as $driver) {
             $this->assertDatabaseHas('vehicles', ['id' => $driver->default_vehicle_id]);
-            $this->assertTrue(DB::table('passengers')->where('default_driver_id', $driver->id)->exists());
         }
         $this->assertFalse(Schema::hasColumn('drivers', 'default_passenger_id'));
-        $this->assertSame(0, DB::table('passengers')->where('default_origin_type', 'MESS')->whereNull('mess_location_id')->count());
-        foreach (['work_sessions', 'work_session_services', 'attendance_events', 'service_events', 'attendance_notes',
-            'attendance_revisions', 'attendance_reviews', 'early_attendance_requests', 'attendance_flags', 'sync_events', 'audit_logs', 'report_runs', 'report_deliveries'] as $table) {
+        $this->assertSame(0, DB::table('passengers')->whereNull('mess_location_id')->orWhereNull('default_driver_id')->count());
+        foreach (['work_sessions', 'return_assignments', 'attendance_events', 'attendance_revisions',
+            'sync_events', 'audit_logs', 'report_runs', 'report_deliveries'] as $table) {
             $this->assertDatabaseCount($table, 0);
         }
     }
@@ -60,13 +59,16 @@ class PresentationSeederTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $account = User::where('nik', 'DRV001')->sole();
         $account->update(['password' => 'Changed123']);
+        $schedule = DB::table('report_schedules')->where('code', 'DAILY')->sole();
+        DB::table('report_schedule_recipients')->where('report_schedule_id', $schedule->id)->delete();
 
         $this->seed(DatabaseSeeder::class);
 
         $this->assertTrue(Hash::check('Changed123', $account->fresh()->password));
         $this->assertDatabaseCount('audit_logs', 0);
         $this->assertDatabaseCount('work_sessions', 0);
-        $this->assertDatabaseCount('service_events', 0);
+        $this->assertDatabaseCount('attendance_events', 0);
+        $this->assertDatabaseMissing('report_schedule_recipients', ['report_schedule_id' => $schedule->id]);
         $this->assertSame('2026-11-24 04:00:00', now('Asia/Jakarta')->format('Y-m-d H:i:s'));
     }
 

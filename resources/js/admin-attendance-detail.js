@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import { comparisonBadge, comparisonSummary } from './admin-return-comparison';
 import { escapeTableText as escape } from './admin-datatables';
 import { initializeAttendanceCorrection } from './admin-attendance-correction';
@@ -459,13 +460,9 @@ export async function initializeAttendanceDetail() {
             saving = false;
             reviewModal.hide();
             await load();
-            const success = document.getElementById('attendance-review-success');
-            success.textContent = decision.success;
-            visible(success, true);
+            notify('success', decision.success);
         } catch (error) {
-            reviewError.textContent =
-                Object.values(apiErrors(error)).flat()[0] ?? apiMessage(error);
-            visible(reviewError, true);
+            notify('error', Object.values(apiErrors(error)).flat()[0] ?? apiMessage(error));
             const stale = error.response?.status === 409;
             visible(reviewReload, stale);
             reviewSave.disabled = stale;

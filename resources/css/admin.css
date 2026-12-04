@@ -1,6 +1,7 @@
 @import '../views/template/full-version/assets/vendor/libs/leaflet/leaflet.css';
 @import '../views/template/full-version/assets/vendor/fonts/iconify-icons.css';
 @import '../views/template/full-version/assets/vendor/libs/node-waves/node-waves.css';
+@import '../views/template/full-version/assets/vendor/libs/notyf/notyf.css';
 @import '../views/template/full-version/assets/vendor/css/core.css';
 @import '../views/template/full-version/assets/css/demo.css';
 @import '../views/template/full-version/assets/vendor/libs/perfect-scrollbar/perfect-scrollbar.css';
@@ -13,6 +14,14 @@
 /* Preserve Vuexy component geometry; override only brand colors and accessibility. */
 .admin-app {
     --bs-scrollbar-width: 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .notyf__toast,
+    .notyf__toast .notyf__wrapper,
+    .notyf__toast .notyf__message {
+        animation-duration: 1ms;
+    }
 }
 
 [data-report-map] {

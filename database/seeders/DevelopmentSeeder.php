@@ -14,6 +14,7 @@ class DevelopmentSeeder extends Seeder
     public const array STAFF = [
         ['nik' => 'IT001', 'name' => 'Admin IT', 'role' => 'it'],
         ['nik' => 'GA001', 'name' => 'Admin GA', 'role' => 'ga'],
+        ['nik' => 'SEC001', 'name' => 'Security AST', 'role' => 'security'],
     ];
 
     /** @var list<array{nik: string, name: string, plate: string, brand: string, model: string}> */
@@ -35,34 +36,16 @@ class DevelopmentSeeder extends Seeder
         ['nik' => 'DRV015', 'name' => 'Samuri', 'plate' => 'H 1231 WX', 'brand' => 'BYD', 'model' => 'EV'],
     ];
 
-    /**
-     * Names and plates follow the earlier GA reference. Durations are editable test fixtures.
-     *
-     * @var list<array{nik: string, name: string, driver: string, origin: string, mess: ?string, pickup: string, return_minutes: int}>
-     */
+    /** @var list<array{nik: string, name: string, driver: string, mess: string}> */
     public const array PASSENGERS = [
-        ['nik' => 'USR001', 'name' => 'Andreas', 'driver' => 'DRV001', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:00', 'return_minutes' => 30],
-        ['nik' => 'USR002', 'name' => 'Yuli', 'driver' => 'DRV001', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:00', 'return_minutes' => 30],
-        ['nik' => 'USR003', 'name' => 'Asti', 'driver' => 'DRV001', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:00', 'return_minutes' => 30],
-        ['nik' => 'USR004', 'name' => 'Aijaz', 'driver' => 'DRV002', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:15', 'return_minutes' => 30],
-        ['nik' => 'USR005', 'name' => 'Mr Harada', 'driver' => 'DRV003', 'origin' => 'MESS', 'mess' => 'MESS-HARADA', 'pickup' => '06:00', 'return_minutes' => 0],
-        ['nik' => 'USR006', 'name' => 'Agus', 'driver' => 'DRV004', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:00', 'return_minutes' => 30],
-        ['nik' => 'USR007', 'name' => 'Haris', 'driver' => 'DRV006', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:00', 'return_minutes' => 30],
-        ['nik' => 'USR008', 'name' => 'Mr Khoo', 'driver' => 'DRV005', 'origin' => 'MESS', 'mess' => 'MESS-KHOO', 'pickup' => '06:00', 'return_minutes' => 0],
-        ['nik' => 'USR009', 'name' => 'Mr Tan', 'driver' => 'DRV005', 'origin' => 'MESS', 'mess' => 'MESS-KHOO', 'pickup' => '06:00', 'return_minutes' => 0],
-        ['nik' => 'USR010', 'name' => 'Ari', 'driver' => 'DRV007', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:30', 'return_minutes' => 30],
-        ['nik' => 'USR011', 'name' => 'Larno', 'driver' => 'DRV008', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:15', 'return_minutes' => 45],
-        ['nik' => 'USR012', 'name' => 'Puthut', 'driver' => 'DRV008', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:15', 'return_minutes' => 45],
-        ['nik' => 'USR013', 'name' => 'Yungyun', 'driver' => 'DRV009', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:00', 'return_minutes' => 30],
-        ['nik' => 'USR014', 'name' => 'Bagus', 'driver' => 'DRV009', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:00', 'return_minutes' => 30],
-        ['nik' => 'USR015', 'name' => 'Mr Ito', 'driver' => 'DRV010', 'origin' => 'MESS', 'mess' => 'MESS-ITO', 'pickup' => '06:00', 'return_minutes' => 0],
-        ['nik' => 'USR016', 'name' => 'Mr Fujii', 'driver' => 'DRV010', 'origin' => 'MESS', 'mess' => 'MESS-ITO', 'pickup' => '06:00', 'return_minutes' => 0],
-        ['nik' => 'USR017', 'name' => 'Mr Takaishi', 'driver' => 'DRV010', 'origin' => 'MESS', 'mess' => 'MESS-ITO', 'pickup' => '06:00', 'return_minutes' => 0],
-        ['nik' => 'USR018', 'name' => 'Mr Hibino & Family', 'driver' => 'DRV011', 'origin' => 'MESS', 'mess' => 'MESS-HIBINO', 'pickup' => '06:00', 'return_minutes' => 0],
-        ['nik' => 'USR019', 'name' => 'Mr Omura & Family', 'driver' => 'DRV012', 'origin' => 'MESS', 'mess' => 'MESS-OMURA', 'pickup' => '06:00', 'return_minutes' => 0],
-        ['nik' => 'USR020', 'name' => 'Mr Ide', 'driver' => 'DRV013', 'origin' => 'AST', 'mess' => null, 'pickup' => '06:00', 'return_minutes' => 30],
-        ['nik' => 'USR021', 'name' => 'Mrs Yuko', 'driver' => 'DRV014', 'origin' => 'AST', 'mess' => null, 'pickup' => '05:30', 'return_minutes' => 0],
-        ['nik' => 'USR022', 'name' => 'Endang', 'driver' => 'DRV015', 'origin' => 'AST', 'mess' => null, 'pickup' => '05:30', 'return_minutes' => 0],
+        ['nik' => 'USR005', 'name' => 'Mr Harada', 'driver' => 'DRV003', 'mess' => 'MESS-HARADA'],
+        ['nik' => 'USR008', 'name' => 'Mr Khoo', 'driver' => 'DRV005', 'mess' => 'MESS-KHOO'],
+        ['nik' => 'USR009', 'name' => 'Mr Tan', 'driver' => 'DRV005', 'mess' => 'MESS-KHOO'],
+        ['nik' => 'USR015', 'name' => 'Mr Ito', 'driver' => 'DRV010', 'mess' => 'MESS-ITO'],
+        ['nik' => 'USR016', 'name' => 'Mr Fujii', 'driver' => 'DRV010', 'mess' => 'MESS-ITO'],
+        ['nik' => 'USR017', 'name' => 'Mr Takaishi', 'driver' => 'DRV010', 'mess' => 'MESS-ITO'],
+        ['nik' => 'USR018', 'name' => 'Mr Hibino & Family', 'driver' => 'DRV011', 'mess' => 'MESS-HIBINO'],
+        ['nik' => 'USR019', 'name' => 'Mr Omura & Family', 'driver' => 'DRV012', 'mess' => 'MESS-OMURA'],
     ];
 
     public static function ensureAllowed(): void
@@ -119,7 +102,6 @@ class DevelopmentSeeder extends Seeder
                 VehicleSeeder::class,
                 DriverSeeder::class,
                 PassengerSeeder::class,
-                ServiceStandardSeeder::class,
                 RolePermissionSeeder::class,
                 ReportSettingSeeder::class,
             ]);

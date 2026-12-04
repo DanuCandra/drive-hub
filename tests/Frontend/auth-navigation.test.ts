@@ -12,10 +12,12 @@ test('each authenticated role has its own portal and account path', () => {
     assert.equal(authHome('user'), '/user');
     assert.equal(authHome('ga'), '/admin/ga');
     assert.equal(authHome('it'), '/admin/it');
+    assert.equal(authHome('security'), '/admin/security');
     assert.equal(accountPath('driver'), '/driver/akun');
     assert.equal(accountPath('user'), '/user/akun');
     assert.equal(accountPath('ga'), '/admin/ga/account');
     assert.equal(accountPath('it'), '/admin/it/account');
+    assert.equal(accountPath('security'), '/admin/security/account');
 });
 test('login return paths stay inside the signed-in role area', () => {
     assert.equal(
@@ -41,7 +43,7 @@ test('login return paths stay inside the signed-in role area', () => {
 });
 
 test('sign-in opens the role home while an explicit valid return path is preserved', () => {
-    for (const role of ['driver', 'user', 'ga', 'it'] as const) {
+    for (const role of ['driver', 'user', 'ga', 'it', 'security'] as const) {
         const fallback = authHome(role);
         assert.equal(signInDestination(undefined, role), fallback);
         assert.equal(signInDestination('//external.example', role), fallback);
@@ -57,7 +59,7 @@ test('sign-in opens the role home while an explicit valid return path is preserv
 });
 
 test('admin return paths stay within their role and legacy paths leave the old SPA', () => {
-    for (const role of ['it', 'ga'] as const) {
+    for (const role of ['it', 'ga', 'security'] as const) {
         assert.equal(signInDestination('/admin/' + role + '/account', role), accountPath(role));
         assert.equal(signInDestination('/review/design', role), authHome(role));
         for (const value of [
@@ -77,6 +79,9 @@ test('admin return paths stay within their role and legacy paths leave the old S
     );
     assert.equal(isAdminDestination('/admin/it'), true);
     assert.equal(isAdminDestination('/admin/ga/account'), true);
+    assert.equal(isAdminDestination('/admin/security/account'), true);
+    assert.equal(signInDestination('/admin/it/account', 'security'), '/admin/security');
+    assert.equal(signInDestination('/admin/security/account', 'it'), '/admin/it');
     assert.equal(isAdminDestination('/driver/account'), false);
     assert.equal(isAdminDestination('/admin/it-other'), false);
 });

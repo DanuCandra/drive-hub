@@ -27,8 +27,6 @@
                             </div>
                         @endforeach
                     </div>
-                    <p class="text-success" id="admin-password-success" role="status" hidden>Kata sandi diperbarui.</p>
-                    <div class="alert alert-danger" id="admin-password-error" role="alert" hidden></div>
                     <button class="btn btn-primary" type="submit"><span class="spinner-border spinner-border-sm me-2 d-none" aria-hidden="true" hidden></span><span data-submit-label>Simpan kata sandi</span></button>
                 </form>
             </div>

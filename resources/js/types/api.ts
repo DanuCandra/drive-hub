@@ -1,6 +1,6 @@
 export type ApiId = string;
 export type ApiTimestamp = string;
-export type AccountRole = 'driver' | 'user' | 'ga' | 'it';
+export type AccountRole = 'driver' | 'user' | 'ga' | 'it' | 'security';
 export interface AuthAccount {
     id: ApiId;
     nik: string;
@@ -26,14 +26,11 @@ export interface AccountProfile {
             id: ApiId;
             nik: string;
             name: string;
-            origin_type: 'AST' | 'MESS';
             mess_name: string | null;
         }[];
     } | null;
     passenger: {
         id: ApiId;
-        origin_type: 'AST' | 'MESS';
-        pickup_time: string | null;
         mess: { id: ApiId; name: string } | null;
         default_driver: {
             id: ApiId;

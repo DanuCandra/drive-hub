@@ -1,4 +1,5 @@
 import { http, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import {
     templateTableLayout,
     templateTableLanguage,
@@ -158,7 +159,6 @@ export async function initializeLocations() {
         if (!button || !canDelete || busy) return;
         selected = rows.get(button.dataset.delete);
         if (!selected) return;
-        message(document.getElementById('location-delete-error'), '');
         document.getElementById('location-delete-text').textContent =
             'Hapus lokasi ' + selected.name + '?';
         modal.show();
@@ -175,12 +175,12 @@ export async function initializeLocations() {
                 data: { revision: selected.revision },
             });
             modal.hide();
-            message(document.getElementById('location-feedback'), 'Lokasi dihapus.');
+            notify('success', 'Lokasi dihapus.');
             const info = table.page.info();
             if (rows.size === 1 && info.page > 0) table.page(info.page - 1);
             table.ajax.reload(null, false);
         } catch (error) {
-            message(document.getElementById('location-delete-error'), apiMessage(error));
+            notify('error', apiMessage(error));
         } finally {
             busy = false;
             modalElement.querySelectorAll('button').forEach((el) => (el.disabled = false));

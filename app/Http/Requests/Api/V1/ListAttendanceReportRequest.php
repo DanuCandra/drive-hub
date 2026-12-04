@@ -8,7 +8,8 @@ class ListAttendanceReportRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('reports.view') ?? false;
+        return $this->user()?->can('reports.view')
+            && (! $this->routeIs('api.v1.admin.reports.attendance.export') || $this->user()->can('reports.export'));
     }
 
     protected function prepareForValidation(): void

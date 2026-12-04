@@ -22,7 +22,7 @@ class AdminPermissions
             'reports' => ['label' => 'Laporan', 'category' => 'Laporan', 'actions' => ['view' => 'Lihat', 'export' => 'Ekspor']],
             'access' => ['label' => 'Role & Hak Akses', 'category' => 'Sistem', 'actions' => ['view' => 'Lihat']],
             'audit' => ['label' => 'Audit Log', 'category' => 'Sistem', 'actions' => ['view' => 'Lihat']],
-            'settings' => ['label' => 'Pengaturan', 'category' => 'Sistem', 'actions' => ['view' => 'Lihat', 'edit' => 'Edit']],
+            'settings' => ['label' => 'Jadwal Email Laporan', 'category' => 'Pengaturan', 'actions' => ['view' => 'Lihat', 'edit' => 'Edit']],
         ];
     }
 

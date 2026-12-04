@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Driver;
 use App\Models\Location;
 use App\Models\Passenger;
-use App\Models\ServiceStandard;
 use App\Models\User;
 use App\Models\Vehicle;
 use Database\Seeders\DevelopmentSeeder;
@@ -33,6 +32,8 @@ class AccountFoundationTest extends TestCase
 
         $this->postJson('/api/v1/auth/login', ['nik' => $nik, 'password' => '123'])
             ->assertOk()->assertJsonPath('data.role', $role)->assertJsonPath('data.must_change_password', false);
+        $homePath = in_array($role, ['driver', 'user'], true) ? '/'.$role : '/admin/'.$role;
+        $this->get($homePath)->assertOk()->assertHeaderMissing('Location');
         $this->get($accountPath)->assertOk();
         $profile = $this->getJson('/api/v1/auth/profile')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('data.role', $role)->assertJsonMissingPath('data.password')
@@ -40,10 +41,10 @@ class AccountFoundationTest extends TestCase
         if ($role === 'driver') {
             $profile->assertJsonPath('data.driver.default_vehicle.plate_number', 'H 1699 PQ')
                 ->assertJsonPath('data.driver.default_vehicle.brand', 'Toyota')
-                ->assertJsonCount(3, 'data.driver.default_passengers')->assertJsonPath('data.passenger', null);
+                ->assertJsonCount(0, 'data.driver.default_passengers')->assertJsonPath('data.passenger', null);
         } elseif ($role === 'user') {
-            $profile->assertJsonPath('data.passenger.default_driver.nik', 'DRV001')
-                ->assertJsonPath('data.passenger.origin_type', 'AST')->assertJsonPath('data.driver', null);
+            $profile->assertJsonPath('data.passenger.default_driver.nik', 'DRV003')
+                ->assertJsonPath('data.passenger.mess.name', 'MESS Harada')->assertJsonPath('data.driver', null);
         } else {
             $profile->assertExactJson(['data' => ['role' => $role, 'driver' => null, 'passenger' => null]]);
         }
@@ -59,8 +60,9 @@ class AccountFoundationTest extends TestCase
         return [
             'IT' => ['IT001', 'it', '/admin/it/account'],
             'GA' => ['GA001', 'ga', '/admin/ga/account'],
-            'Driver' => ['DRV001', 'driver', '/driver/account'],
-            'User' => ['USR001', 'user', '/user/account'],
+            'Driver' => ['DRV001', 'driver', '/driver/akun'],
+            'User' => ['USR005', 'user', '/user/akun'],
+            'Security' => ['SEC001', 'security', '/admin/security/account'],
         ];
     }
 
@@ -97,16 +99,17 @@ class AccountFoundationTest extends TestCase
 
     public function test_mess_user_profile_and_default_vehicle_follow_the_current_relationships(): void
     {
-        $driver = Driver::factory()->create();
-        $passenger = Passenger::factory()->mess()->for($driver, 'defaultDriver')->create();
+        $this->seed(DevelopmentSeeder::class);
+        $passenger = User::where('nik', 'USR005')->firstOrFail()->passenger()->firstOrFail();
+        $driver = $passenger->defaultDriver;
         $replacement = Vehicle::factory()->create(['brand' => 'Suzuki', 'model' => 'Ertiga', 'plate_number' => 'H 1001 AST']);
 
         $driver->update(['default_vehicle_id' => $replacement->id]);
 
         $this->actingAs($passenger->user)->getJson('/api/v1/auth/profile')->assertOk()
-            ->assertJsonPath('data.passenger.origin_type', 'MESS')
             ->assertJsonPath('data.passenger.mess.id', (string) $passenger->mess_location_id)
-            ->assertJsonPath('data.passenger.pickup_time', '06:00')
+            ->assertJsonMissingPath('data.passenger.pickup_time')
+            ->assertJsonMissingPath('data.passenger.origin_type')
             ->assertJsonPath('data.passenger.default_driver.nik', $driver->user->nik)
             ->assertJsonPath('data.passenger.default_driver.default_vehicle.plate_number', 'H 1001 AST');
     }
@@ -124,18 +127,14 @@ class AccountFoundationTest extends TestCase
         $this->assertTrue($passenger->fresh()->defaultDriver->is($second));
     }
 
-    public function test_location_and_return_standard_relations_match_the_new_schema(): void
+    public function test_mess_location_and_passenger_have_the_same_assignment(): void
     {
-        $location = Location::factory()->mess()->create();
-        $passenger = Passenger::factory()->mess()->for($location, 'messLocation')->create();
-        $standard = ServiceStandard::factory()->for($passenger, 'passenger')->create(['outbound_minutes' => 25, 'return_minutes' => 45]);
+        $this->seed(DevelopmentSeeder::class);
+        $location = Location::where('code', 'MESS-HARADA')->firstOrFail();
+        $passenger = $location->passengers->sole();
 
-        $this->assertTrue($passenger->fresh()->messLocation->is($location));
-        $this->assertSame($passenger->id, $location->fresh()->passengers->sole()->id);
-        $this->assertTrue($standard->fresh()->passenger->is($passenger));
-        $this->assertSame(25, $passenger->fresh()->serviceStandard->outbound_minutes);
-        $this->assertSame(45, $passenger->fresh()->serviceStandard->return_minutes);
-        $this->assertSame('06:00:00', $location->clock_in_time);
+        $this->assertTrue($passenger->messLocation->is($location));
+        $this->assertSame('USR005', $passenger->user->nik);
         $this->assertSame('MESS', $location->type);
     }
 

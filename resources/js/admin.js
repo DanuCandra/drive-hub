@@ -2,6 +2,7 @@ import '../css/admin.css';
 import jqueryUrl from '../views/template/full-version/assets/vendor/libs/jquery/jquery.js?url';
 import popperUrl from '../views/template/full-version/assets/vendor/libs/popper/popper.js?url';
 import bootstrapUrl from '../views/template/full-version/assets/vendor/js/bootstrap.js?url';
+import notyfUrl from '../views/template/full-version/assets/vendor/libs/notyf/notyf.js?url';
 import wavesUrl from '../views/template/full-version/assets/vendor/libs/node-waves/node-waves.js?url';
 import scrollbarUrl from '../views/template/full-version/assets/vendor/libs/perfect-scrollbar/perfect-scrollbar.js?url';
 import hammerUrl from '../views/template/full-version/assets/vendor/libs/hammer/hammer.js?url';
@@ -50,6 +51,7 @@ async function initializeWorkspace() {
         jqueryUrl,
         popperUrl,
         bootstrapUrl,
+        notyfUrl,
         wavesUrl,
         scrollbarUrl,
         hammerUrl,
@@ -245,6 +247,14 @@ async function initializeWorkspace() {
     if (document.getElementById('admin-password-form')) {
         const { initializeAccount } = await import('./admin-account.js');
         initializeAccount();
+    }
+    if (document.getElementById('admin-smtp-settings')) {
+        const { initializeSmtpSettings } = await import('./admin-smtp-settings.js');
+        await initializeSmtpSettings();
+    }
+    if (document.getElementById('admin-report-schedules')) {
+        const { initializeReportSchedules } = await import('./admin-report-schedules.js');
+        await initializeReportSchedules();
     }
     if (
         document.querySelector(

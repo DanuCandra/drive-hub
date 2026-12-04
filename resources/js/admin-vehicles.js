@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import {
     templateTableLayout,
     templateTableResponsive,
@@ -54,7 +55,6 @@ export async function initializeVehicles() {
             input.classList.remove('is-invalid');
             input.removeAttribute('aria-invalid');
         });
-        message(document.getElementById('vehicle-form-error'), '');
     }
     function open(vehicle = null) {
         if (busy) return;
@@ -191,7 +191,6 @@ export async function initializeVehicles() {
         if (button.dataset.action === 'edit') open(vehicle);
         else if (canDelete) {
             selected = vehicle;
-            message(document.getElementById('vehicle-delete-error'), '');
             document.getElementById('vehicle-delete-text').textContent =
                 `Hapus kendaraan ${vehicle.plate_number}?`;
             deletion.show();
@@ -211,7 +210,7 @@ export async function initializeVehicles() {
             if (selected) await http.put(root.dataset.url + '/' + selected.id, values);
             else await http.post(root.dataset.url, values);
             editor.hide();
-            message(document.getElementById('vehicle-feedback'), 'Kendaraan disimpan.');
+            notify('success', 'Kendaraan disimpan.');
             await reload();
         } catch (error) {
             for (const [key, messages] of Object.entries(apiErrors(error))) {
@@ -223,7 +222,7 @@ export async function initializeVehicles() {
                 output.textContent = messages[0];
                 invalid ??= input;
             }
-            if (!invalid) message(document.getElementById('vehicle-form-error'), apiMessage(error));
+            if (!invalid) notify('error', apiMessage(error));
         } finally {
             setBusy(false, editorElement);
             document.getElementById('vehicle-save').textContent = 'Simpan';
@@ -241,11 +240,11 @@ export async function initializeVehicles() {
                 data: { revision: selected.revision },
             });
             deletion.hide();
-            message(document.getElementById('vehicle-feedback'), 'Kendaraan dihapus.');
+            notify('success', 'Kendaraan dihapus.');
             if (rows.size === 1 && page > 1) page--;
             await reload();
         } catch (error) {
-            message(document.getElementById('vehicle-delete-error'), apiMessage(error));
+            notify('error', apiMessage(error));
         } finally {
             setBusy(false, deleteElement);
             button.textContent = 'Hapus';

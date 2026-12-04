@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import markerIcon from '../views/template/full-version/assets/vendor/libs/leaflet/images/marker-icon.png?url';
 import markerRetina from '../views/template/full-version/assets/vendor/libs/leaflet/images/marker-icon-2x.png?url';
 import markerShadow from '../views/template/full-version/assets/vendor/libs/leaflet/images/marker-shadow.png?url';
@@ -61,7 +62,6 @@ export async function initializeLocationEditor() {
             input(el.dataset.fieldError).classList.remove('is-invalid');
             input(el.dataset.fieldError).removeAttribute('aria-invalid');
         });
-        visible(document.getElementById('location-form-error'), false);
     }
     function coords() {
         const lat = input('latitude').value,
@@ -266,9 +266,8 @@ export async function initializeLocationEditor() {
                 invalid ??= control;
             }
             if (!invalid) {
-                document.getElementById('location-error-message').textContent = apiMessage(error);
+                notify('error', apiMessage(error));
                 visible(reload, error.response?.status === 409);
-                visible(document.getElementById('location-form-error'), true);
             }
             setBusy(false);
             save.textContent = 'Simpan';

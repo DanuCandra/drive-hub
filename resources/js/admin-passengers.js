@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import {
     templateTableLayout,
     templateTableResponsive,
@@ -142,7 +143,6 @@ export async function initializePassengers() {
             input.classList.remove('is-invalid');
             input.removeAttribute('aria-invalid');
         });
-        message(document.getElementById('passenger-form-error'), '');
         message(document.getElementById('passenger-options-error'), '');
     }
     function open(passenger = null) {
@@ -347,7 +347,6 @@ export async function initializePassengers() {
         if (button.dataset.action === 'edit') open(passenger);
         else if (canDelete) {
             selected = passenger;
-            message(document.getElementById('passenger-delete-error'), '');
             document.getElementById('passenger-delete-text').textContent =
                 `Hapus pengaturan User ${passenger.name}?`;
             deletion.show();
@@ -406,7 +405,7 @@ export async function initializePassengers() {
                 await http.post(root.dataset.url, { ...values, ...standardValues });
             }
             editor.hide();
-            message(document.getElementById('passenger-feedback'), 'User disimpan.');
+            notify('success', 'User disimpan.');
             await reload();
         } catch (error) {
             for (const [key, messages] of Object.entries(apiErrors(error))) {
@@ -418,8 +417,7 @@ export async function initializePassengers() {
                 output.textContent = messages[0];
                 invalid ??= input;
             }
-            if (!invalid)
-                message(document.getElementById('passenger-form-error'), apiMessage(error));
+            if (!invalid) notify('error', apiMessage(error));
         } finally {
             setBusy(false, editorElement);
             document.getElementById('passenger-save').textContent = 'Simpan';
@@ -441,11 +439,11 @@ export async function initializePassengers() {
                 data: { revision: selected.revision },
             });
             deletion.hide();
-            message(document.getElementById('passenger-feedback'), 'Pengaturan User dihapus.');
+            notify('success', 'Pengaturan User dihapus.');
             if (rows.size === 1 && page > 1) page--;
             await reload();
         } catch (error) {
-            message(document.getElementById('passenger-delete-error'), apiMessage(error));
+            notify('error', apiMessage(error));
         } finally {
             setBusy(false, deleteElement);
             button.textContent = 'Hapus';

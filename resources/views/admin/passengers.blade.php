@@ -15,7 +15,6 @@
     data-can-delete="{{ auth()->user()->can('master.passengers.delete') ? 'true' : 'false' }}"
     aria-busy="true">
 
-    <div class="alert alert-success mx-6 mt-4 d-none" id="passenger-feedback" role="status" hidden></div>
 
     <div data-passengers-state="loading" class="p-6 placeholder-glow" role="status">@foreach(range(1,5) as $row)<div class="placeholder col-12 mb-4 py-3" aria-hidden="true"></div>@endforeach<span class="visually-hidden">Memuat User…</span></div>
 
@@ -59,7 +58,7 @@
             </fieldset>
         @endcan
 
-        <div class="col-12"><div class="alert alert-danger d-none" id="passenger-form-error" role="alert" hidden></div><div class="alert alert-danger d-none" id="passenger-options-error" role="alert" hidden></div></div>
+        <div class="col-12"><div class="alert alert-danger d-none" id="passenger-options-error" role="alert" hidden></div></div>
 
         <div class="col-12 text-center"><button type="submit" class="btn btn-primary me-3" id="passenger-save">Simpan</button><button class="btn btn-label-secondary" type="button" data-bs-dismiss="modal" id="passenger-cancel">Batal</button></div>
 
@@ -67,5 +66,5 @@
 
 </div></div></div></div>
 
-<x-admin.modal id="passenger-delete" title="Hapus User"><p id="passenger-delete-text"></p><div class="alert alert-danger d-none" id="passenger-delete-error" role="alert" hidden></div><x-slot:footer><button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Batal</button><button type="button" class="btn btn-danger" id="passenger-delete-confirm">Hapus</button></x-slot:footer></x-admin.modal>
+<x-admin.modal id="passenger-delete" title="Hapus User"><p id="passenger-delete-text"></p><x-slot:footer><button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Batal</button><button type="button" class="btn btn-danger" id="passenger-delete-confirm">Hapus</button></x-slot:footer></x-admin.modal>
 

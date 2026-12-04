@@ -7,34 +7,36 @@ use App\Http\Controllers\Api\V1\AdminAttendanceCorrectionController;
 use App\Http\Controllers\Api\V1\AdminAttendanceDetailController;
 use App\Http\Controllers\Api\V1\AdminAttendanceReportController;
 use App\Http\Controllers\Api\V1\AdminAttendanceReviewController;
-use App\Http\Controllers\Api\V1\AdminBoardingExceptionController;
-use App\Http\Controllers\Api\V1\AdminEarlyAttendanceController;
 use App\Http\Controllers\Api\V1\AdminOverviewController;
 use App\Http\Controllers\Api\V1\ApiStatusController;
 use App\Http\Controllers\Api\V1\AuthSessionController;
-use App\Http\Controllers\Api\V1\ClockInController;
-use App\Http\Controllers\Api\V1\ClockOutController;
-use App\Http\Controllers\Api\V1\DepartureDriveInController;
-use App\Http\Controllers\Api\V1\DepartureOptionsController;
 use App\Http\Controllers\Api\V1\DriverMasterController;
-use App\Http\Controllers\Api\V1\DriverNoteController;
-use App\Http\Controllers\Api\V1\LocationCheckController;
 use App\Http\Controllers\Api\V1\LocationController;
-use App\Http\Controllers\Api\V1\MasterDataController;
 use App\Http\Controllers\Api\V1\PassengerMasterController;
 use App\Http\Controllers\Api\V1\PassengerStandardController;
 use App\Http\Controllers\Api\V1\PasswordController;
-use App\Http\Controllers\Api\V1\PortalHistoryController;
-use App\Http\Controllers\Api\V1\PortalOverviewController;
-use App\Http\Controllers\Api\V1\ReturnDriveInController;
-use App\Http\Controllers\Api\V1\ReturnOptionsController;
+use App\Http\Controllers\Api\V1\ReportScheduleController;
 use App\Http\Controllers\Api\V1\RolePermissionController;
-use App\Http\Controllers\Api\V1\UserBoardingController;
-use App\Http\Controllers\Api\V1\UserDropoffController;
+use App\Http\Controllers\Api\V1\SmtpSettingsController;
 use App\Http\Controllers\Api\V1\VehicleController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
+    $retiredAttendance = static function (): never {
+        abort(410, 'Alur absensi lama tidak tersedia. Muat ulang aplikasi.');
+    };
+
+    Route::prefix('admin/settings/smtp')->name('admin.smtp.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:it'])->group(function (): void {
+        Route::get('/', [SmtpSettingsController::class, 'show'])->name('show');
+        Route::put('/', [SmtpSettingsController::class, 'update'])->middleware('throttle:20,1')->name('update');
+        Route::post('test', [SmtpSettingsController::class, 'test'])->middleware('throttle:6,1')->name('test');
+    });
+    Route::prefix('admin/settings/report-schedules')->name('admin.report-schedules.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('/', [ReportScheduleController::class, 'index'])->name('index');
+        Route::put('{frequency}', [ReportScheduleController::class, 'update'])->whereIn('frequency', ['daily', 'monthly'])->middleware('throttle:20,1')->name('update');
+        Route::get('deliveries', [ReportScheduleController::class, 'deliveries'])->name('deliveries');
+        Route::post('{frequency}/test', [ReportScheduleController::class, 'sendTest'])->whereIn('frequency', ['daily', 'monthly'])->middleware('throttle:5,1,report-test')->name('test');
+    });
     Route::prefix('master/drivers')->name('drivers.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
         Route::get('options/{type}', [DriverMasterController::class, 'options'])->whereIn('type', ['accounts', 'vehicles'])->name('options');
         Route::get('/', [DriverMasterController::class, 'index'])->name('index');
@@ -78,61 +80,30 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::put('/{account}', [AdminAccountController::class, 'update'])->whereNumber('account')->name('update');
         Route::delete('/{account}', [AdminAccountController::class, 'destroy'])->whereNumber('account')->name('destroy');
     });
-    Route::prefix('admin/attendance')->name('admin.attendance.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+    Route::prefix('admin/attendance')->name('admin.attendance.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function () use ($retiredAttendance): void {
         Route::get('drivers', [AdminAttendanceController::class, 'drivers'])->name('drivers');
         Route::get('/', [AdminAttendanceController::class, 'index'])->name('index');
         Route::get('{attendance}', AdminAttendanceDetailController::class)->whereNumber('attendance')->name('show');
         Route::post('{attendance}/reviews', [AdminAttendanceReviewController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('reviews.store');
         Route::post('{attendance}/corrections', [AdminAttendanceCorrectionController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('corrections.store');
-        Route::post('{attendance}/early-review', [AdminEarlyAttendanceController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('early-review.store');
-        Route::post('{attendance}/boarding-exception', [AdminBoardingExceptionController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('boarding-exception.store');
+        Route::post('{attendance}/early-review', $retiredAttendance)->whereNumber('attendance')->middleware('throttle:30,1')->name('early-review.store');
+        Route::post('{attendance}/boarding-exception', $retiredAttendance)->whereNumber('attendance')->middleware('throttle:30,1')->name('boarding-exception.store');
     });
     Route::get('admin/overview', AdminOverviewController::class)
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.overview');
     Route::get('admin/reports/attendance/{period}', AdminAttendanceReportController::class)
         ->whereIn('period', ['daily', 'monthly'])
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.reports.attendance');
+    Route::get('admin/reports/attendance/{period}/export', [AdminAttendanceReportController::class, 'export'])
+        ->whereIn('period', ['daily', 'monthly'])
+        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it', 'throttle:10,1'])->name('admin.reports.attendance.export');
     Route::get('admin/reports/attendance/detail/{attendance}', [AdminAttendanceReportController::class, 'show'])
         ->whereNumber('attendance')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.reports.attendance.show');
     Route::get('status', ApiStatusController::class)->name('status');
-    Route::post('portal/sessions/{session}/notes', DriverNoteController::class)
-        ->whereNumber('session')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.sessions.notes');
-    Route::post('portal/services/{service}/drop-off', UserDropoffController::class)
-        ->whereNumber('service')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:user', 'throttle:30,1'])->name('portal.services.drop-off');
-    Route::post('portal/services/{service}/board', UserBoardingController::class)
-        ->whereNumber('service')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:user', 'throttle:30,1'])->name('portal.services.board');
-    Route::get('portal/return/options', ReturnOptionsController::class)
-        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver'])->name('portal.return.options');
-    Route::post('portal/return/drive-in', ReturnDriveInController::class)
-        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.return.drive-in');
-    Route::get('portal/departure/options', DepartureOptionsController::class)
-        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver'])->name('portal.departure.options');
-    Route::post('portal/departure/drive-in', DepartureDriveInController::class)
-        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.departure.drive-in');
-    Route::post('portal/sessions/{session}/clock-out', ClockOutController::class)
-        ->whereNumber('session')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.clock-out');
-    Route::post('portal/clock-in', ClockInController::class)
-        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.clock-in');
-    Route::post('portal/early-clock-in', [ClockInController::class, 'early'])
-        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.early-clock-in');
-    Route::post('portal/location-check', LocationCheckController::class)
-        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver', 'throttle:30,1'])->name('portal.location-check');
-    Route::get('portal/overview', PortalOverviewController::class)
-        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver,user'])->name('portal.overview');
-    Route::get('portal/history', PortalHistoryController::class)
-        ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver,user'])->name('portal.history');
-    Route::prefix('attendance')->middleware(['web', 'auth:web', 'account.active', 'auth.session'])->group(function (): void {
-        Route::any('{legacy?}', function (): never {
-            abort(410, 'Alur absensi lama tidak tersedia. Muat ulang aplikasi.');
-        })->where('legacy', '.*');
-    });
-    Route::prefix('master')->name('master.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
-        $entities = ['standards'];
-        Route::get('{entity}', [MasterDataController::class, 'index'])->whereIn('entity', $entities)->name('index');
-        Route::get('{entity}/{record}', [MasterDataController::class, 'show'])->whereIn('entity', $entities)->whereNumber('record')->name('show');
-        Route::post('{entity}', [MasterDataController::class, 'store'])->whereIn('entity', $entities)->name('store');
-        Route::put('{entity}/{record}', [MasterDataController::class, 'update'])->whereIn('entity', $entities)->whereNumber('record')->name('update');
-    });
+    Route::any('portal/{legacy}', $retiredAttendance)
+        ->where('legacy', '.*')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:driver,user']);
+    Route::any('attendance/{legacy?}', $retiredAttendance)
+        ->where('legacy', '.*')->middleware(['web', 'auth:web', 'account.active', 'auth.session']);
     Route::prefix('auth')->name('auth.')->middleware('web')->group(function (): void {
         Route::get('csrf-cookie', [AuthSessionController::class, 'csrf'])->name('csrf');
         Route::post('login', [AuthSessionController::class, 'store'])->middleware('throttle:drivehub-login')->name('login');

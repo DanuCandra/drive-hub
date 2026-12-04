@@ -1,17 +1,23 @@
 <?php
 
+use App\Console\Commands\DispatchDailyAttendanceReport;
+use App\Console\Commands\DispatchMonthlyAttendanceReport;
+use App\Models\AuditLog;
+use App\Models\User;
+use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rules\Password;
+
+Schedule::command(DispatchDailyAttendanceReport::class, ['--no-interaction'])->everyMinute()->withoutOverlapping(10);
+Schedule::command(DispatchMonthlyAttendanceReport::class, ['--no-interaction'])->everyMinute()->withoutOverlapping(10);
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
-use App\Models\AuditLog;
-use App\Models\User;
-use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rules\Password;
 
 Artisan::command('drivehub:create-admin {--nik=} {--name=}', function (): int {
     if (User::query()->where('role', 'it')->exists()) {

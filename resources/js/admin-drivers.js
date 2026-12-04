@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import {
     templateTableLayout,
     templateTableResponsive,
@@ -104,7 +105,6 @@ export async function initializeDrivers() {
             input.classList.remove('is-invalid');
             input.removeAttribute('aria-invalid');
         });
-        message(document.getElementById('driver-form-error'), '');
         message(document.getElementById('driver-options-error'), '');
     }
     function badges(users) {
@@ -277,7 +277,6 @@ export async function initializeDrivers() {
         if (button.dataset.action === 'edit') open(driver);
         else if (canDelete) {
             selected = driver;
-            message(document.getElementById('driver-delete-error'), '');
             document.getElementById('driver-delete-text').textContent =
                 `Hapus pengaturan Driver ${driver.name}?`;
             deletion.show();
@@ -298,7 +297,7 @@ export async function initializeDrivers() {
             if (selected) await http.put(root.dataset.url + '/' + selected.id, values);
             else await http.post(root.dataset.url, values);
             editor.hide();
-            message(document.getElementById('driver-feedback'), 'Driver disimpan.');
+            notify('success', 'Driver disimpan.');
             await reload();
         } catch (error) {
             for (const [key, messages] of Object.entries(apiErrors(error))) {
@@ -310,7 +309,7 @@ export async function initializeDrivers() {
                 output.textContent = messages[0];
                 invalid ??= input;
             }
-            if (!invalid) message(document.getElementById('driver-form-error'), apiMessage(error));
+            if (!invalid) notify('error', apiMessage(error));
         } finally {
             setBusy(false, editorElement);
             document.getElementById('driver-save').textContent = 'Simpan';
@@ -328,11 +327,11 @@ export async function initializeDrivers() {
                 data: { revision: selected.revision },
             });
             deletion.hide();
-            message(document.getElementById('driver-feedback'), 'Pengaturan Driver dihapus.');
+            notify('success', 'Pengaturan Driver dihapus.');
             if (rows.size === 1 && page > 1) page--;
             await reload();
         } catch (error) {
-            message(document.getElementById('driver-delete-error'), apiMessage(error));
+            notify('error', apiMessage(error));
         } finally {
             setBusy(false, deleteElement);
             button.textContent = 'Hapus';

@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import {
     correctionLocalTime,
     correctionUtcTime,
@@ -15,7 +16,6 @@ export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy })
     const end = document.getElementById('attendance-correction-end');
     const notes = document.getElementById('attendance-correction-notes');
     const save = document.getElementById('attendance-correction-save');
-    const error = document.getElementById('attendance-correction-error');
     const refresh = document.getElementById('attendance-correction-reload');
     const duration = document.getElementById('attendance-correction-duration');
     let data = null,
@@ -58,7 +58,6 @@ export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy })
         end.value = correctionLocalTime(original.end_at);
         notes.value = '';
         save.disabled = false;
-        visible(error, false);
         visible(refresh, false);
         preview();
         modal.show();
@@ -81,7 +80,6 @@ export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy })
         save.disabled = true;
         save.textContent = 'Menyimpan…';
         [start, end, notes].forEach((field) => (field.disabled = true));
-        visible(error, false);
         try {
             await http.get('/auth/csrf-cookie');
             const response = await http.post(root.dataset.correctionUrl, {
@@ -92,14 +90,14 @@ export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy })
             saving = false;
             modal.hide();
             await reload();
-            const success = document.getElementById('attendance-review-success');
-            success.textContent = response.data.data.changed
-                ? 'Koreksi absensi tersimpan.'
-                : 'Tidak ada perubahan waktu.';
-            visible(success, true);
+            notify(
+                'success',
+                response.data.data.changed
+                    ? 'Koreksi absensi tersimpan.'
+                    : 'Tidak ada perubahan waktu.',
+            );
         } catch (failure) {
-            error.textContent = Object.values(apiErrors(failure)).flat()[0] ?? apiMessage(failure);
-            visible(error, true);
+            notify('error', Object.values(apiErrors(failure)).flat()[0] ?? apiMessage(failure));
             const stale = failure.response?.status === 409;
             visible(refresh, stale);
             save.disabled = stale;

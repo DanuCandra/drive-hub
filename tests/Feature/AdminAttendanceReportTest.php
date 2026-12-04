@@ -9,6 +9,7 @@ use Database\Seeders\ScenarioSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
+use ZipArchive;
 
 class AdminAttendanceReportTest extends TestCase
 {
@@ -192,5 +193,47 @@ class AdminAttendanceReportTest extends TestCase
         DB::table('role_permissions')->where('ability', 'reports.view')->delete();
         $this->getJson('/api/v1/admin/reports/attendance/detail/'.$session->id)->assertForbidden();
         $this->get('/admin/ga/reports/attendance/'.$session->id)->assertForbidden();
+    }
+
+    public function test_excel_export_requires_the_export_permission_and_matches_the_filtered_report(): void
+    {
+        $this->seed(ScenarioSeeder::class);
+        $this->actingAs(User::query()->where('nik', 'GA001')->sole());
+        DB::table('role_permissions')->where('role', 'ga')->where('ability', 'reports.export')->delete();
+        $filter = 'date_from=2026-11-01&date_to=2026-12-01&q=DRV004';
+        $url = '/api/v1/admin/reports/attendance/monthly/export?'.$filter;
+
+        $this->get('/admin/ga/reports')->assertOk()->assertDontSee('Unduh Excel');
+        $this->getJson($url)->assertForbidden();
+        DB::table('role_permissions')->insert(['role' => 'ga', 'ability' => 'reports.export']);
+        DB::table('users')->where('nik', 'DRV004')->update(['name' => '=1+1']);
+        $this->get('/admin/ga/reports')->assertOk()->assertSee('Unduh Excel');
+
+        $monthly = $this->get($url)->assertOk()->assertDownload('AST-DriveHub-bulanan-2026-11-01-2026-12-01.xlsx');
+        $daily = $this->get('/api/v1/admin/reports/attendance/daily/export?'.$filter)->assertOk()
+            ->assertDownload('AST-DriveHub-harian-2026-11-01-2026-12-01.xlsx');
+        foreach ([$monthly, $daily] as $index => $response) {
+            $path = $response->baseResponse->getFile()->getPathname();
+            $zip = new ZipArchive;
+            $this->assertTrue($zip->open($path));
+            try {
+                $sheetNumber = $index === 0 ? 2 : 1;
+                $sheet = $zip->getFromName("xl/worksheets/sheet$sheetNumber.xml");
+                $this->assertStringContainsString('DRV004', $sheet);
+                $this->assertStringNotContainsString('DRV005', $sheet);
+                $this->assertStringContainsString('t="inlineStr"><is><t xml:space="preserve">=1+1</t>', $sheet);
+                $this->assertStringContainsString('<c r="W3" s="3"><v>30</v></c>', $sheet);
+                $this->assertStringContainsString('Melebihi batas', $sheet);
+                $this->assertStringContainsString('formatCode="[h]:mm"', $zip->getFromName('xl/styles.xml'));
+                if ($index === 0) {
+                    $summary = $zip->getFromName('xl/worksheets/sheet1.xml');
+                    $this->assertStringContainsString('<c r="C3" s="0"><v>1</v></c>', $summary);
+                    $this->assertStringContainsString('<c r="E3" s="2"><v>0.52083333333333</v></c>', $summary);
+                }
+            } finally {
+                $zip->close();
+                unlink($path);
+            }
+        }
     }
 }

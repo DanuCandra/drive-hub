@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AdminAccountController extends Controller
@@ -22,7 +23,7 @@ class AdminAccountController extends Controller
     {
         abort_unless($request->user()->can('master.accounts.view'), 403, 'Akses tidak diizinkan.');
         $filters = $request->validate([
-            'q' => ['nullable', 'string', 'max:100'], 'role' => ['nullable', 'in:it,ga,driver,user'],
+            'q' => ['nullable', 'string', 'max:100'], 'role' => ['nullable', Rule::in(User::ROLES)],
             'active' => ['nullable', 'boolean'], 'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'],
             'sort' => ['nullable', 'in:nik,name,role,is_active'], 'direction' => ['nullable', 'in:asc,desc'],
@@ -78,6 +79,9 @@ class AdminAccountController extends Controller
                     $this->checkRevision($request, $account);
                 }
                 $values = $request->safe()->only(['nik', 'name', 'role', 'is_active']);
+                if ($values['role'] === 'security' && $account->role !== 'security' && User::where('role', 'security')->exists()) {
+                    throw ValidationException::withMessages(['role' => 'Akun Security bersama sudah tersedia.']);
+                }
                 if ($id) {
                     $this->protectAdministrator($request, $account, $values['role'], $values['is_active']);
                 }
@@ -146,7 +150,7 @@ class AdminAccountController extends Controller
 
     private function authorizeTarget(Request $request, User $account): void
     {
-        abort_unless($request->user()->role === 'it' || in_array($account->role, ['ga', 'driver', 'user'], true), 403, 'Akun IT hanya dapat dikelola oleh IT.');
+        abort_unless($request->user()->role === 'it' || in_array($account->role, ['ga', 'driver', 'user'], true), 403, 'Akun ini hanya dapat dikelola oleh IT.');
     }
 
     private function checkRevision(Request $request, User $account): void

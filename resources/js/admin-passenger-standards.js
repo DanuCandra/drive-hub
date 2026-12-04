@@ -1,7 +1,9 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 
 export async function initializePassengerStandards() {
     const root = document.getElementById('admin-user-standards');
+    const reload = document.getElementById('standard-reload');
     const form = document.getElementById('standard-form');
     const inputs = [...form.querySelectorAll('[data-standard-field]')];
     const save = document.getElementById('standard-save');
@@ -72,8 +74,7 @@ export async function initializePassengerStandards() {
         try {
             data = (await http.get(root.dataset.url)).data.data;
             render();
-            visible(document.getElementById('standard-error'), false);
-            visible(document.getElementById('standard-success'), false);
+            visible(reload, false);
             state('ready');
         } catch (error) {
             document.getElementById('standard-load-error').textContent = apiMessage(error);
@@ -83,19 +84,13 @@ export async function initializePassengerStandards() {
             root.setAttribute('aria-busy', 'false');
         }
     }
-    inputs.forEach((element) =>
-        element.addEventListener('input', () => {
-            visible(document.getElementById('standard-success'), false);
-            sync();
-        }),
-    );
+    inputs.forEach((element) => element.addEventListener('input', sync));
     reset.addEventListener('click', () => {
         render();
-        visible(document.getElementById('standard-error'), false);
-        visible(document.getElementById('standard-success'), false);
+        visible(reload, false);
     });
     document.getElementById('standard-retry').addEventListener('click', () => void load());
-    document.getElementById('standard-reload').addEventListener('click', () => void load());
+    reload.addEventListener('click', () => void load());
     window.addEventListener('beforeunload', (event) => {
         if (dirty) {
             event.preventDefault();
@@ -105,8 +100,7 @@ export async function initializePassengerStandards() {
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!data || busy || !dirty || data.user.origin !== 'AST') return;
-        visible(document.getElementById('standard-error'), false);
-        visible(document.getElementById('standard-success'), false);
+        visible(reload, false);
         const changes = changed();
         const invalid = changes.find(
             (element) =>
@@ -123,11 +117,12 @@ export async function initializePassengerStandards() {
             return !data.permissions[action];
         });
         if (invalid || forbidden) {
-            document.getElementById('standard-error-text').textContent = invalid
-                ? 'Isi durasi dengan menit bulat, minimal 0.'
-                : 'Izin untuk perubahan standar ini tidak tersedia.';
-            visible(document.getElementById('standard-reload'), false);
-            visible(document.getElementById('standard-error'), true);
+            notify(
+                'error',
+                invalid
+                    ? 'Isi durasi dengan menit bulat, minimal 0.'
+                    : 'Izin untuk perubahan standar ini tidak tersedia.',
+            );
             (invalid ?? forbidden).focus();
             return;
         }
@@ -142,12 +137,10 @@ export async function initializePassengerStandards() {
             await http.get('/auth/csrf-cookie');
             data = (await http.put(root.dataset.url, payload)).data.data;
             render();
-            visible(document.getElementById('standard-success'), true);
+            notify('success', 'Standar waktu disimpan.');
         } catch (error) {
-            document.getElementById('standard-error-text').textContent =
-                Object.values(apiErrors(error)).flat()[0] ?? apiMessage(error);
-            visible(document.getElementById('standard-reload'), error.response?.status === 409);
-            visible(document.getElementById('standard-error'), true);
+            notify('error', Object.values(apiErrors(error)).flat()[0] ?? apiMessage(error));
+            visible(reload, error.response?.status === 409);
         } finally {
             setBusy(false);
             save.textContent = 'Simpan';

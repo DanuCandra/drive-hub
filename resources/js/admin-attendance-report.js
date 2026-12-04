@@ -1,4 +1,5 @@
 import { http, apiErrors, apiMessage } from './services/http';
+import { notify } from './admin-notifications';
 import { comparisonBadge, comparisonSummary } from './admin-return-comparison';
 import {
     escapeTableText as escape,
@@ -59,6 +60,59 @@ function visible(element, show) {
     element.classList.toggle('d-none', !show);
 }
 
+function setupReportDownload(pane) {
+    const button = pane.querySelector('[data-report-export]');
+    if (!button) return () => {};
+
+    const label = button.querySelector('span');
+    let filters;
+    let downloading = false;
+
+    button.addEventListener('click', async () => {
+        if (!filters || downloading) return;
+        downloading = true;
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        label.textContent = 'Menyiapkan Excel…';
+        try {
+            const { data, headers } = await http.get(button.dataset.reportExport, {
+                params: filters,
+                responseType: 'blob',
+                timeout: 120000,
+            });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(data);
+            link.download =
+                headers['content-disposition']?.match(/filename="?([^";]+)/)?.[1] ??
+                'AST-DriveHub.xlsx';
+            document.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        } catch (error) {
+            let message = apiMessage(error);
+            if (error.response?.data instanceof Blob) {
+                const payload = await error.response.data
+                    .text()
+                    .then(JSON.parse)
+                    .catch(() => null);
+                if (typeof payload?.message === 'string') message = payload.message;
+            }
+            notify('error', message);
+        } finally {
+            downloading = false;
+            button.disabled = !filters;
+            button.setAttribute('aria-busy', 'false');
+            label.textContent = 'Unduh Excel';
+        }
+    });
+
+    return (params) => {
+        filters = params;
+        button.disabled = downloading || !params;
+    };
+}
+
 function setupReportTable(
     pane,
     url,
@@ -75,6 +129,7 @@ function setupReportTable(
     const message = pane.querySelector('[data-report-message]');
     const wrapper = pane.querySelector('[data-report-table]');
     const total = pane.querySelector('[data-report-total]');
+    const setDownloadFilters = setupReportDownload(pane);
     let filters = readFilters();
     let request;
     let loaded = false;
@@ -110,20 +165,25 @@ function setupReportTable(
             visible(errorPanel, false);
             visible(wrapper, true);
             const order = query.order[0];
+            const applied = {
+                ...filters,
+                q: query.search?.value.trim(),
+                sort: sortFields[order?.column],
+                direction: order?.dir,
+            };
+            setDownloadFilters(null);
             try {
                 const { data } = await http.get(url, {
                     params: {
-                        ...filters,
+                        ...applied,
                         page: Math.floor(query.start / query.length) + 1,
                         per_page: query.length,
-                        q: query.search?.value.trim(),
-                        sort: sortFields[order?.column],
-                        direction: order?.dir,
                     },
                     signal: current.signal,
                 });
                 if (current.signal.aborted) return;
                 onResult?.(data.meta);
+                setDownloadFilters(applied);
                 total.textContent = duration(data.meta.duration_minutes);
                 callback({
                     draw: query.draw,

@@ -48,7 +48,21 @@ class AdminAccountTest extends TestCase
 
     public static function otherRoles(): array
     {
-        return [['ga'], ['driver'], ['user']];
+        return [['ga'], ['driver'], ['user'], ['security']];
+    }
+
+    public function test_it_can_manage_the_shared_security_account_without_creating_a_second_one(): void
+    {
+        $this->actingAs(User::factory()->it()->create());
+        $account = User::factory()->security()->create();
+
+        $this->getJson('/api/v1/master/accounts?role=security')->assertOk()->assertJsonCount(1, 'data');
+        $this->postJson('/api/v1/master/accounts', $this->values(['role' => 'security']))
+            ->assertUnprocessable()->assertJsonValidationErrors('role');
+        $this->putJson('/api/v1/master/accounts/'.$account->id, $this->values([
+            'nik' => $account->nik, 'role' => 'security', 'is_active' => false,
+            'revision' => AdminAccountResource::revision($account),
+        ]))->assertOk()->assertJsonPath('data.is_active', false);
     }
 
     public function test_it_can_create_edit_filter_and_delete_an_unused_account_without_exposing_secrets(): void

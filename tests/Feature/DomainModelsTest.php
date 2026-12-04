@@ -9,7 +9,6 @@ use App\Models\AuditLog;
 use App\Models\Driver;
 use App\Models\Passenger;
 use App\Models\RecordedModel;
-use App\Models\ScheduleChangeRequest;
 use App\Models\ServiceConfirmation;
 use App\Models\ServiceStandard;
 use App\Models\User;
@@ -166,18 +165,6 @@ class DomainModelsTest extends TestCase
         $this->assertSame('2026-11-21T23:10:45.654321Z', $confirmation->received_at->toISOString());
         $this->assertSame('2026-11-22', $session->service_date->toDateString());
         $this->assertSame('2026-11-21T22:55:45.123456Z', $confirmation->toArray()['confirmed_at']);
-    }
-
-    public function test_schedule_request_references_its_passenger_and_jakarta_service_date(): void
-    {
-        $request = ScheduleChangeRequest::factory()->create()->fresh();
-
-        $this->assertSame($request->passenger->user_id, $request->requestedBy->getKey());
-        $this->assertSame($request->service_date->toDateString(), $request->reference_pickup_at->setTimezone('Asia/Jakarta')->toDateString());
-        $this->assertSame('06:00', $request->reference_pickup_at->setTimezone('Asia/Jakarta')->format('H:i'));
-        $this->assertSame('05:30', $request->requested_pickup_at->setTimezone('Asia/Jakarta')->format('H:i'));
-        $this->assertSame('pending', $request->status);
-        $this->assertNull($request->reviewedBy);
     }
 
     public function test_audit_resolves_its_subject_and_preserves_json_values(): void

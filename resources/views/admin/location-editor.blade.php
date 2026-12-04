@@ -5,7 +5,7 @@
     <form id="location-form" class="card d-none" data-location-state="ready" hidden novalidate>
         <div class="card-header sticky-element bg-label-secondary d-flex align-items-center justify-content-between flex-wrap gap-4"><h5 class="mb-0">{{ ['create'=>'Tambah lokasi','edit'=>'Edit lokasi','view'=>'Detail lokasi'][$locationEditor['mode']] }}</h5><div class="d-flex gap-3"><a class="btn btn-outline-primary" id="location-back" href="{{ route('admin.workspace',['role'=>$role,'section'=>'locations']) }}"><i class="icon-base ti tabler-arrow-left icon-18px me-2" aria-hidden="true"></i>Kembali</a>@if($locationEditor['mode'] !== 'view')<button class="btn btn-primary" id="location-save" type="submit">Simpan</button>@endif</div></div>
         <div class="card-body pt-6">
-            <div class="alert alert-danger d-none" id="location-form-error" role="alert" hidden><p class="mb-0" id="location-error-message"></p><button class="btn btn-label-danger mt-3 d-none" type="button" id="location-reload" hidden>Muat ulang</button></div>
+            <button class="btn btn-label-danger mb-4 d-none" type="button" id="location-reload" hidden>Muat ulang</button>
             <div class="row g-6">
                 <div class="col-lg-5"><div class="row g-6">
                     @foreach(['code'=>['Kode lokasi',40,'AST1'],'name'=>['Nama lokasi',150,'AST 1']] as $field=>[$label,$max,$placeholder])

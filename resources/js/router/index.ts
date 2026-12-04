@@ -3,15 +3,12 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import {
     accountPath,
-    allowedRedirect,
     authHome,
     isAdminDestination,
     signInDestination,
 } from '@/lib/auth-navigation';
 import type { AccountRole } from '@/types/api';
-export function safeDriverRedirect(value: unknown): string {
-    return allowedRedirect(value, 'driver');
-}
+const portalEntry = () => import('@/pages/ui-mobile/UiMobilePortalEntry.vue');
 const router = createRouter({
     history: createWebHistory(),
     scrollBehavior: () => ({ top: 0 }),
@@ -23,30 +20,6 @@ const router = createRouter({
             component: () => import('@/pages/auth/DriveHubLoginPage.vue'),
             meta: { title: 'Masuk' },
         },
-        {
-            path: '/review/design',
-            name: 'admin-dashboard-preview',
-            component: () => import('@/pages/admin/DashboardPreviewPage.vue'),
-            meta: { title: 'Dashboard', roles: ['ga', 'it'] },
-        },
-        { path: '/review', redirect: '/review/design' },
-        {
-            path: '/review/master/:entity(accounts|drivers|passengers|vehicles|standards)',
-            component: () => import('@/pages/admin/MasterDataPage.vue'),
-            meta: { title: 'Master data', roles: ['ga', 'it'] },
-        },
-        {
-            path: '/review/account',
-            component: () => import('@/layouts/AuthenticatedLayout.vue'),
-            meta: { roles: ['ga', 'it'] },
-            children: [
-                {
-                    path: '',
-                    component: () => import('@/pages/auth/AccountSettingsPage.vue'),
-                    meta: { title: 'Akun', section: 'account' },
-                },
-            ],
-        },
         ...(['driver', 'user'] as const).map((portal) => ({
             path: authHome(portal),
             component: () => import('@/UiMobileApp.vue'),
@@ -55,10 +28,8 @@ const router = createRouter({
                 {
                     path: '',
                     name: `${portal}-live-home`,
-                    component:
-                        portal === 'driver'
-                            ? () => import('@/pages/ui-mobile/UiMobileDriverLiveHome.vue')
-                            : () => import('@/pages/ui-mobile/UiMobileUserLiveHome.vue'),
+                    component: portalEntry,
+                    props: { section: 'home', portal },
                     meta: { section: 'home', title: 'Beranda' },
                 },
                 ...(portal === 'driver'
@@ -66,8 +37,8 @@ const router = createRouter({
                           {
                               path: 'layanan',
                               name: 'driver-live-service',
-                              component: () =>
-                                  import('@/pages/ui-mobile/UiMobileDriverLiveService.vue'),
+                              component: portalEntry,
+                              props: { section: 'service', portal },
                               meta: { section: 'service', title: 'Layanan' },
                           },
                           { path: 'attendance', redirect: authHome('driver') },
@@ -77,8 +48,8 @@ const router = createRouter({
                 {
                     path: 'riwayat',
                     name: `${portal}-live-history`,
-                    component: () => import('@/pages/ui-mobile/UiMobileLiveHistoryPage.vue'),
-                    props: { portal },
+                    component: portalEntry,
+                    props: { section: 'history', portal },
                     meta: { section: 'history', title: 'Riwayat' },
                 },
                 {
@@ -117,8 +88,6 @@ router.beforeEach(async (to) => {
         if (!auth.account) return { name: 'login', query: { next: to.fullPath } };
         if (!roles.includes(auth.account.role)) return navigate(authHome(auth.account.role));
     }
-    if (auth.account && (to.path === '/review' || to.path.startsWith('/review/')))
-        return navigate(allowedRedirect(to.fullPath, auth.account.role));
     if (to.name === 'login' && auth.account)
         return navigate(signInDestination(to.query.next, auth.account.role));
 });

@@ -1,0 +1,169 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\SaveReportScheduleRequest;
+use App\Http\Requests\Api\V1\SendReportTestRequest;
+use App\Models\AuditLog;
+use App\ReportEmailSender;
+use App\ScheduledAttendanceReport;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class ReportScheduleController extends Controller
+{
+    private const array NAMES = ['daily' => 'Laporan Harian', 'monthly' => 'Laporan Bulanan'];
+
+    public function index(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('settings.view'), 403, 'Akses tidak diizinkan.');
+        $schedules = DB::table('report_schedules')->whereIn('code', ['DAILY', 'MONTHLY'])->get()->keyBy('frequency');
+
+        return $this->response([
+            'can_edit' => $request->user()->can('settings.edit'),
+            'can_send_test' => $request->user()->can(['settings.edit', 'reports.view', 'reports.export']),
+            'schedules' => collect(array_keys(self::NAMES))->mapWithKeys(fn (string $frequency): array => [
+                $frequency => $this->data($frequency, $schedules->get($frequency)),
+            ]),
+        ]);
+    }
+
+    public function update(SaveReportScheduleRequest $request, string $frequency, ScheduledAttendanceReport $reports): JsonResponse
+    {
+        $saved = DB::transaction(function () use ($request, $frequency, $reports): array {
+            $input = $request->validated();
+            $schedule = DB::table('report_schedules')->where('code', strtoupper($frequency))->lockForUpdate()->first();
+            $before = $this->data($frequency, $schedule);
+            abort_unless(hash_equals($before['revision'], $input['revision']), 409, 'Jadwal sudah diubah. Muat ulang sebelum menyimpan.');
+            $emails = array_map(mb_strtolower(...), $input['recipients']);
+            sort($emails);
+            $time = now('UTC')->format('Y-m-d H:i:s.u');
+            $custom = ($input['period_mode'] ?? null) === 'custom';
+            $values = [
+                'send_time' => $input['send_time'].':00', 'timezone' => 'Asia/Jakarta',
+                'day_of_month' => $custom ? (int) substr($input['send_on_date'], 8, 2) : ($input['day_of_month'] ?? null),
+                'is_enabled' => $request->boolean('is_enabled'), 'updated_at' => $time,
+                'updated_by_user_id' => $request->user()->id,
+            ];
+            if ($frequency === 'monthly' && isset($input['period_mode'])) {
+                $values['period_from_month'] = $custom ? $input['period_from_month'].'-01' : null;
+                $values['period_to_month'] = $custom ? $input['period_to_month'].'-01' : null;
+                $values['send_on_date'] = $custom ? $input['send_on_date'] : null;
+            }
+            if ($schedule) {
+                $scheduleId = (int) $schedule->id;
+                if ($before['send_time'] !== $input['send_time']) {
+                    $values['send_time_version'] = (int) $schedule->send_time_version + 1;
+                    $reports->cancelPendingForTimeChange($scheduleId, $time);
+                }
+                DB::table('report_schedules')->where('id', $scheduleId)->update($values);
+            } else {
+                $scheduleId = (int) DB::table('report_schedules')->insertGetId($values + [
+                    'code' => strtoupper($frequency), 'name' => self::NAMES[$frequency], 'frequency' => $frequency,
+                    'created_at' => $time, 'created_by_user_id' => $request->user()->id,
+                ]);
+            }
+
+            $links = DB::table('report_schedule_recipients')->where('report_schedule_id', $scheduleId);
+            $registered = DB::table('report_recipients')->whereIn('email', $emails)->orderBy('email')->lockForUpdate()
+                ->pluck('id', 'email')->mapWithKeys(fn ($id, string $email): array => [mb_strtolower($email) => $id]);
+            $recipientIds = [];
+            foreach ($emails as $email) {
+                $recipientIds[] = (int) ($registered->get($email) ?? DB::table('report_recipients')->insertGetId([
+                    'email' => $email, 'created_at' => $time, 'updated_at' => $time,
+                ]));
+            }
+            $linked = (clone $links)->pluck('report_recipient_id')->map(fn ($id): int => (int) $id)->all();
+            (clone $links)->whereNotIn('report_recipient_id', $recipientIds)->delete();
+            foreach (array_diff($recipientIds, $linked) as $recipientId) {
+                DB::table('report_schedule_recipients')->insert(['report_schedule_id' => $scheduleId, 'report_recipient_id' => $recipientId]);
+            }
+
+            $after = $this->data($frequency, DB::table('report_schedules')->find($scheduleId));
+            unset($before['revision']);
+            $auditAfter = $after;
+            unset($auditAfter['revision']);
+            AuditLog::create([
+                'actor_user_id' => $request->user()->id, 'actor_role' => $request->user()->role,
+                'action' => 'report_schedule.updated', 'subject_type' => 'report_schedule', 'subject_id' => null,
+                'before_values' => $before, 'after_values' => $auditAfter,
+                'occurred_at' => now('UTC'), 'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(),
+            ]);
+
+            return $after;
+        }, 3);
+
+        return $this->response($saved);
+    }
+
+    public function sendTest(SendReportTestRequest $request, string $frequency, ScheduledAttendanceReport $reports, ReportEmailSender $sender): JsonResponse
+    {
+        abort_unless($sender->configured(), 422, 'Server SMTP belum dikonfigurasi.');
+        $input = $request->validated();
+        $id = $reports->prepareTest($frequency, $input['email'], $input['request_id'], (int) $request->user()->id);
+        $reports->deliver($id, $sender);
+        $delivery = DB::table('report_deliveries')->where('id', $id)->sole(['status', 'error_message']);
+
+        return $this->response(['status' => $delivery->status, 'error_message' => $delivery->error_message]);
+    }
+
+    public function deliveries(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('settings.view'), 403, 'Akses tidak diizinkan.');
+        $rows = DB::table('report_deliveries as d')
+            ->join('report_runs as r', 'r.id', '=', 'd.report_run_id')
+            ->join('report_schedules as s', 's.id', '=', 'r.report_schedule_id')
+            ->whereIn('s.code', ['DAILY', 'MONTHLY'])->whereNotNull('r.file_path')
+            ->orderByDesc('d.id')->limit(10)
+            ->get(['d.email', 'd.status', 'd.attempts', 'd.error_message', 'd.sent_at', 'd.failed_at', 'd.queued_at',
+                'r.report_type', 'r.period_start', 'r.period_end', 'r.parameters', 'r.requested_by_user_id'])
+            ->map(fn (object $row): array => [
+                'email' => $row->email,
+                'frequency' => $row->report_type,
+                'test' => $row->requested_by_user_id !== null,
+                'period_start' => substr($row->period_start, 0, 10),
+                'period_end' => substr($row->period_end, 0, 10),
+                'scheduled_time' => json_decode($row->parameters ?? '{}', true)['scheduled_time'] ?? null,
+                'status' => $row->status,
+                'attempts' => (int) $row->attempts,
+                'error_message' => $row->error_message,
+                'recorded_at' => CarbonImmutable::parse($row->sent_at ?? $row->failed_at ?? $row->queued_at, 'UTC')->toIso8601String(),
+            ]);
+
+        return $this->response(['deliveries' => $rows]);
+    }
+
+    /** @return array<string, mixed> */
+    private function data(string $frequency, ?object $schedule): array
+    {
+        $emails = $schedule ? DB::table('report_schedule_recipients as sr')
+            ->join('report_recipients as r', 'r.id', '=', 'sr.report_recipient_id')
+            ->where('sr.report_schedule_id', $schedule->id)->pluck('r.email')->map(fn (string $email): string => mb_strtolower($email))->sort()->values()->all() : [];
+        $data = [
+            'frequency' => $frequency,
+            'send_time' => substr($schedule->send_time ?? '07:00', 0, 5),
+            'day_of_month' => $frequency === 'monthly' ? (int) ($schedule->day_of_month ?? 1) : null,
+            'is_enabled' => (bool) ($schedule->is_enabled ?? false),
+            'recipients' => $emails,
+        ];
+        if ($frequency === 'monthly') {
+            $data += [
+                'period_mode' => isset($schedule->period_from_month) ? 'custom' : 'previous',
+                'period_from_month' => isset($schedule->period_from_month) ? substr($schedule->period_from_month, 0, 7) : null,
+                'period_to_month' => isset($schedule->period_to_month) ? substr($schedule->period_to_month, 0, 7) : null,
+                'send_on_date' => isset($schedule->send_on_date) ? substr($schedule->send_on_date, 0, 10) : null,
+            ];
+        }
+
+        return $data + ['revision' => hash_hmac('sha256', json_encode([$schedule->updated_at ?? null, $data], JSON_THROW_ON_ERROR), config('app.key'))];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function response(array $data): JsonResponse
+    {
+        return response()->json(['data' => $data])->header('Cache-Control', 'no-store, private');
+    }
+}

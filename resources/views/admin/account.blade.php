@@ -1,4 +1,4 @@
-{{-- Profile and password controls use Vuexy account settings components. --}}
+{{-- Profile and password controls use Vuexy account settings components.  --}}
 <div class="row g-6">
     <div class="col-xl-4 col-lg-5 col-md-5 order-1 order-md-0">
         <section class="card h-100">

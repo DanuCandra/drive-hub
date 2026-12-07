@@ -20,8 +20,8 @@ class DriverFactory extends Factory
         ];
     }
 
-    public function mess(): static
+    public function withDefaultPassenger(): static
     {
-        return $this->has(Passenger::factory()->mess(), 'defaultForPassengers');
+        return $this->has(Passenger::factory(), 'defaultForPassengers');
     }
 }

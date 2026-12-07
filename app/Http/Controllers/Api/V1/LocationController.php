@@ -15,23 +15,23 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 class LocationController extends Controller
 {
-    private const AUDIT_FIELDS = ['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters', 'clock_in_time', 'clock_in_window_minutes', 'return_late_tolerance_minutes', 'timezone'];
+    private const array AUDIT_FIELDS = ['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters'];
 
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('master.locations.view'), 403, 'Akses tidak diizinkan.');
-        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'], 'type' => ['nullable', 'in:AST,MESS'], 'sort' => ['nullable', 'in:code,name,type,radius_meters,clock_in_time'], 'direction' => ['nullable', 'in:asc,desc']]);
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1', 'max:21474836'], 'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'], 'type' => ['nullable', 'in:AST,MESS'], 'sort' => ['nullable', 'in:code,name,type,radius_meters'], 'direction' => ['nullable', 'in:asc,desc']]);
         $query = Location::query();
         $total = (clone $query)->count();
         if (isset($filters['type'])) {
             $query->where('type', $filters['type']);
         }
-        if (isset($filters['q']) && $filters['q'] !== '') {
-            $term = '%'.str_replace(['!', '%', '_', '['], ['!!', '!%', '!_', '!['], $filters['q']).'%';
+        $keyword = trim($filters['q'] ?? '');
+        if ($keyword !== '') {
+            $term = '%'.str_replace(['!', '%', '_', '['], ['!!', '!%', '!_', '!['], $keyword).'%';
             $query->where(function (Builder $search) use ($term): void {
                 $search->whereRaw("code LIKE ? ESCAPE '!'", [$term])->orWhereRaw("name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("type LIKE ? ESCAPE '!'", [$term]);
             });
@@ -67,17 +67,8 @@ class LocationController extends Controller
                 if ($id) {
                     $this->checkRevision($request, $location);
                 }
-                if ($id && $request->validated('type') !== 'MESS' && $location->passengers()->exists()) {
-                    throw ValidationException::withMessages(['type' => 'Lokasi ini masih digunakan sebagai MESS User. Sesuaikan User terlebih dahulu.']);
-                }
                 $before = $id ? $location->only(self::AUDIT_FIELDS) : null;
-                $location->fill($request->safe()->only(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters', 'clock_in_window_minutes', 'return_late_tolerance_minutes']));
-                $location->clock_in_time = $request->validated('clock_in_time').':00';
-                if (! $id) {
-                    $location->timezone = 'Asia/Jakarta';
-                    $location->created_by_user_id = $request->user()->id;
-                }
-                $location->save();
+                $location->fill($request->safe()->only(self::AUDIT_FIELDS))->save();
                 $this->audit($request, $location, $id ? 'updated' : 'created', $before, $location->only(self::AUDIT_FIELDS));
 
                 return $location;
@@ -104,7 +95,7 @@ class LocationController extends Controller
             }, 3);
         } catch (QueryException $exception) {
             if (in_array((string) $exception->getCode(), ['23000', '19'], true)) {
-                abort(409, 'Lokasi masih digunakan oleh User, standar waktu, atau riwayat operasional. Sesuaikan relasinya terlebih dahulu.');
+                abort(409, 'Lokasi masih tercatat di riwayat absensi.');
             }
             throw $exception;
         }

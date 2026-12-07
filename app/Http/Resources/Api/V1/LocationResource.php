@@ -17,7 +17,7 @@ class LocationResource extends JsonResource
     /** @return array<string, mixed> */
     private static function values(Location $location): array
     {
-        return [...$location->only(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters', 'clock_in_window_minutes', 'return_late_tolerance_minutes', 'timezone']), 'clock_in_time' => substr((string) $location->clock_in_time, 0, 5)];
+        return $location->only(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters']);
     }
 
     public static function revision(Location $location): string

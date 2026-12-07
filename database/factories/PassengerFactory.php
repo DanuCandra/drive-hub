@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Models\Location;
 use App\Models\Passenger;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -16,14 +15,6 @@ class PassengerFactory extends Factory
         return [
             'user_id' => User::factory()->passenger(),
             'default_driver_id' => null,
-            'mess_location_id' => null,
         ];
-    }
-
-    public function mess(): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'mess_location_id' => $attributes['mess_location_id'] ?? Location::factory()->mess(),
-        ]);
     }
 }

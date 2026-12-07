@@ -60,7 +60,7 @@ class AttendanceReportMail extends Mailable
 
     private function title(): string
     {
-        return $this->periodEnd === null ? 'Laporan Absensi Driver' : 'Laporan Bulanan Absensi Driver';
+        return $this->periodEnd === null ? 'Laporan Harian Absensi Driver' : 'Laporan Bulanan Absensi Driver';
     }
 
     private function dateLabel(): string
@@ -70,10 +70,10 @@ class AttendanceReportMail extends Mailable
             return $start->translatedFormat('l, j F Y');
         }
         $end = CarbonImmutable::parse($this->periodEnd, 'Asia/Jakarta')->locale('id');
-        if ($start->isSameMonth($end)) {
-            return $start->translatedFormat('F Y');
+        if ($start->isSameDay($end)) {
+            return $start->translatedFormat('j F Y');
         }
 
-        return $start->translatedFormat($start->year === $end->year ? 'F' : 'F Y').' – '.$end->translatedFormat('F Y');
+        return $start->translatedFormat($start->year === $end->year ? 'j F' : 'j F Y').' – '.$end->translatedFormat('j F Y');
     }
 }

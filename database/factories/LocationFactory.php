@@ -18,16 +18,13 @@ class LocationFactory extends Factory
             'latitude' => -6.9,
             'longitude' => 110.4,
             'radius_meters' => 150,
-            'clock_in_time' => '05:30:00',
-            'timezone' => 'Asia/Jakarta',
-            'created_by_user_id' => null,
         ];
     }
 
     public function mess(): static
     {
         return $this->state(fn (array $attributes): array => [
-            'name' => 'MESS', 'type' => 'MESS', 'clock_in_time' => '06:00:00', 'radius_meters' => 100,
+            'name' => 'MESS', 'type' => 'MESS', 'radius_meters' => 100,
         ]);
     }
 }

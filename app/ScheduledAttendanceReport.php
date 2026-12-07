@@ -78,7 +78,7 @@ class ScheduledAttendanceReport
         }, 3);
     }
 
-    public function cancelPendingForTimeChange(int $scheduleId, string $time): void
+    public function cancelPendingForScheduleChange(int $scheduleId, string $time): void
     {
         DB::table('report_deliveries')->where('status', 'pending')->whereIn('report_run_id', DB::table('report_runs')
             ->where('report_schedule_id', $scheduleId)->whereNull('requested_by_user_id')->select('id'))

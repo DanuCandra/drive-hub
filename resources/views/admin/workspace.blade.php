@@ -1,15 +1,11 @@
 <x-admin.layout :role="$role" :section="$section" :page="$page" :navigation="$navigation" :profile="$profile" :date="$date">
-    @if ($section === 'overview')
-        <section class="card" aria-labelledby="workspace-status">
-            <div class="card-body d-flex align-items-center gap-4">
-                <div class="avatar"><span class="avatar-initial rounded bg-label-primary"><i class="icon-base ti {{ $role === 'security' ? 'tabler-clock' : 'tabler-dashboard' }}" aria-hidden="true"></i></span></div>
-                <div>
-                    <h2 id="workspace-status" class="h5 mb-1">{{ $role === 'security' ? 'Clock Out belum tersedia' : 'Selamat datang, '.$profile['name'] }}</h2>
-                    <p class="mb-0 text-body-secondary">{{ $role === 'security' ? 'Daftar Driver akan tampil di sini setelah layanan terhubung.' : 'Ringkasan absensi belum tersedia.' }}</p>
-                </div>
-            </div>
-        </section>
-    @elseif ($section === 'reports')
+    @if ($section === 'overview' && $role === 'security')
+        @include('admin.security-clock-out')
+    @elseif ($section === 'history' && $role === 'security')
+        @include('admin.security-history')
+    @elseif ($section === 'overview')
+        @include('admin.overview')
+    @elseif (in_array($section, ['reports', 'reports-monthly'], true))
         @if (isset($reportDetailId))
             @include('admin.attendance-report-detail')
         @elseif (isset($monthlyReportDriver))
@@ -17,6 +13,8 @@
         @else
             @include('admin.attendance-report')
         @endif
+    @elseif ($section === 'services')
+        @include('admin.active-work-sessions')
     @elseif ($section === 'attendance')
         @isset($attendanceDetailId)
             @include('admin.attendance-detail')
@@ -36,11 +34,7 @@
             @include('admin.locations')
         @endisset
     @elseif ($section === 'users')
-        @isset($standardPassengerId)
-            @include('admin.passenger-standards')
-        @else
-            @include('admin.passengers')
-        @endisset
+        @include('admin.passengers')
     @elseif ($section === 'drivers')
         @include('admin.drivers')
     @elseif ($section === 'settings')

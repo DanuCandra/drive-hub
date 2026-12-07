@@ -2,6 +2,7 @@ import { http, apiMessage } from './services/http';
 import { notify } from './admin-notifications';
 import {
     templateTableLayout,
+    templateTableAction,
     templateTableLanguage,
     templateTableControl,
     templateTableResponsive,
@@ -65,10 +66,7 @@ export async function initializeLocations() {
                     q: query.search.value,
                     page: Math.floor(query.start / query.length) + 1,
                     per_page: query.length,
-                    sort:
-                        ['name', 'name', 'type', 'radius_meters', 'clock_in_time'][
-                            query.order[0]?.column
-                        ] ?? 'name',
+                    sort: ['name', 'name', 'type', 'radius_meters'][query.order[0]?.column] ?? 'name',
                     direction: query.order[0]?.dir ?? 'asc',
                 };
                 const type = document.getElementById('location-type-filter').value;
@@ -121,27 +119,23 @@ export async function initializeLocations() {
                 render: (value, type) => (type === 'display' ? escape(value) + ' m' : value),
             },
             {
-                data: 'clock_in_time',
-                render: (value, type, row) =>
-                    type === 'display'
-                        ? `<span>${escape(value)} WIB</span><small class="d-block text-body-secondary">${escape(row.clock_in_window_minutes)} menit sebelum</small>`
-                        : value,
-            },
-            {
-                data: 'return_late_tolerance_minutes',
-                orderable: false,
-                render: (value, type) =>
-                    type === 'display' ? (value == null ? '—' : `${escape(value)} menit`) : value,
-            },
-            {
                 data: null,
                 className: 'all',
                 orderable: false,
                 searchable: false,
-                render: (value, type, row) =>
-                    type === 'display'
-                        ? `<div class="d-flex align-items-center"><a class="btn btn-text-secondary rounded-pill btn-icon" href="${escape(url(canEdit ? root.dataset.editUrl : root.dataset.showUrl, row.id))}" aria-label="${canEdit ? 'Edit' : 'Detail'} ${escape(row.name)}"><i class="icon-base ti tabler-${canEdit ? 'edit' : 'eye'} icon-22px" aria-hidden="true"></i></a>${canDelete ? `<button class="btn btn-text-secondary rounded-pill btn-icon" type="button" data-delete="${escape(row.id)}" aria-label="Hapus ${escape(row.name)}"><i class="icon-base ti tabler-trash icon-22px" aria-hidden="true"></i></button>` : ''}</div>`
-                        : '',
+                render: (value, type, row) => {
+                    if (type !== 'display') return '';
+                    const actions = document.createElement('div');
+                    actions.className = 'd-flex align-items-center';
+                    const link = document.createElement('a');
+                    link.href = url(canEdit ? root.dataset.editUrl : root.dataset.showUrl, row.id);
+                    link.className = 'btn btn-text-secondary rounded-pill btn-icon';
+                    link.setAttribute('aria-label', `${canEdit ? 'Edit' : 'Detail'} ${row.name}`);
+                    link.innerHTML = `<i class="icon-base ti tabler-${canEdit ? 'edit' : 'eye'} icon-22px" aria-hidden="true"></i>`;
+                    actions.append(link);
+                    if (canDelete) actions.append(templateTableAction(row.id, `Hapus ${row.name}`, 'trash', 'delete'));
+                    return actions;
+                },
             },
         ],
         responsive: templateTableResponsive((row) => row.name),
@@ -155,9 +149,9 @@ export async function initializeLocations() {
         initComplete: () => normalizeTemplateTable(root),
     });
     root.addEventListener('click', (event) => {
-        const button = event.target.closest('[data-delete]');
+        const button = event.target.closest('[data-action="delete"]');
         if (!button || !canDelete || busy) return;
-        selected = rows.get(button.dataset.delete);
+        selected = rows.get(button.dataset.id);
         if (!selected) return;
         document.getElementById('location-delete-text').textContent =
             'Hapus lokasi ' + selected.name + '?';

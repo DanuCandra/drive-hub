@@ -14,7 +14,7 @@ export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy })
     const form = document.getElementById('attendance-correction-form');
     const start = document.getElementById('attendance-correction-start');
     const end = document.getElementById('attendance-correction-end');
-    const notes = document.getElementById('attendance-correction-notes');
+    const reason = document.getElementById('attendance-correction-reason');
     const save = document.getElementById('attendance-correction-save');
     const refresh = document.getElementById('attendance-correction-reload');
     const duration = document.getElementById('attendance-correction-duration');
@@ -47,16 +47,17 @@ export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy })
             root.getAttribute('aria-busy') === 'true'
         )
             return;
-        const times = data.times;
+        const times = data.times.recognized;
         original = {
-            start_at:
-                times.recognized.start_at ?? times.calculated.start_at ?? times.actual.start_at,
-            end_at: times.recognized.end_at ?? times.calculated.end_at ?? times.actual.end_at,
+            start_at: times.start_at,
+            end_at: times.end_at,
         };
         revision = data.correction_actions.revision;
         start.value = correctionLocalTime(original.start_at);
         end.value = correctionLocalTime(original.end_at);
-        notes.value = '';
+        end.required = Boolean(original.end_at);
+        visible(document.getElementById('attendance-correction-end-hint'), !original.end_at);
+        reason.value = '';
         save.disabled = false;
         visible(refresh, false);
         preview();
@@ -74,18 +75,18 @@ export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy })
         event.preventDefault();
         if (saving || isBusy() || !revision || !form.reportValidity()) return;
         const input = values();
-        if (!input.start_at || !input.end_at) return;
+        if (!input.start_at || (end.value && !input.end_at)) return;
         saving = true;
         onBusy(true);
         save.disabled = true;
         save.textContent = 'Menyimpan…';
-        [start, end, notes].forEach((field) => (field.disabled = true));
+        [start, end, reason].forEach((field) => (field.disabled = true));
         try {
             await http.get('/auth/csrf-cookie');
             const response = await http.post(root.dataset.correctionUrl, {
                 ...input,
                 revision,
-                notes: notes.value.trim() || null,
+                reason: reason.value.trim(),
             });
             saving = false;
             modal.hide();
@@ -105,7 +106,7 @@ export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy })
             saving = false;
             onBusy(false);
             save.textContent = 'Simpan koreksi';
-            [start, end, notes].forEach((field) => (field.disabled = false));
+            [start, end, reason].forEach((field) => (field.disabled = false));
             if (refresh.hidden) save.disabled = false;
         }
     });

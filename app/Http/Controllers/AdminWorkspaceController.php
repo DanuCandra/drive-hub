@@ -6,10 +6,8 @@ use App\AttendanceReport;
 use App\Mail\AttendanceReportMail;
 use App\Models\Driver;
 use App\Models\Location;
-use App\Models\Passenger;
 use App\MonthlyReportPeriod;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -24,7 +22,7 @@ class AdminWorkspaceController extends Controller
         return $this->workspace($request, $role, $section);
     }
 
-    /** @param array{locationEditor?:array{mode:string,id:?string},standardPassengerId?:string,attendanceDetailId?:string,reportDetailId?:string,monthlyReportDriver?:Driver} $extra */
+    /** @param array{locationEditor?:array{mode:string,id:?string},attendanceDetailId?:string,reportDetailId?:string,monthlyReportDriver?:Driver,monthlyReportDriverId?:string} $extra */
     private function workspace(Request $request, string $role, string $section, array $extra = []): Response|RedirectResponse
     {
         $actor = $request->user();
@@ -34,21 +32,23 @@ class AdminWorkspaceController extends Controller
             : [];
         $sections = collect($role === 'security' ? [
             'overview' => ['label' => 'Clock Out', 'icon' => 'clock', 'group' => 'workspace', 'enabled' => true],
+            'history' => ['label' => 'Riwayat', 'icon' => 'calendar', 'group' => 'workspace', 'enabled' => true],
             'account' => ['label' => 'Akun Saya', 'icon' => 'user', 'group' => 'personal', 'enabled' => true],
         ] : [
-            'overview' => ['label' => 'Ringkasan', 'icon' => 'dashboard', 'group' => 'workspace', 'ability' => 'dashboard.view', 'enabled' => true],
-            'services' => ['label' => 'Layanan Hari Ini', 'icon' => 'route', 'group' => 'operational', 'ability' => 'services.view'],
-            'attendance' => ['label' => 'Absensi Driver', 'icon' => 'clock', 'group' => 'operational', 'ability' => 'attendance.view'],
+            'overview' => ['label' => 'Dashboard', 'icon' => 'dashboard', 'group' => 'workspace', 'ability' => 'dashboard.view', 'enabled' => true],
+            'services' => ['label' => 'Sesi Aktif', 'icon' => 'route', 'group' => 'operational', 'ability' => 'services.view', 'enabled' => true],
+            'attendance' => ['label' => 'Absensi Driver', 'icon' => 'clock', 'group' => 'operational', 'ability' => 'attendance.view', 'enabled' => true],
             'accounts' => ['label' => 'Akun', 'icon' => 'users', 'group' => 'master', 'ability' => 'master.accounts.view', 'enabled' => true],
             'drivers' => ['label' => 'Driver', 'icon' => 'user', 'group' => 'master', 'ability' => 'master.drivers.view', 'enabled' => true],
-            'users' => ['label' => 'User', 'icon' => 'users', 'group' => 'master', 'ability' => 'master.passengers.view'],
+            'users' => ['label' => 'User', 'icon' => 'users', 'group' => 'master', 'ability' => 'master.passengers.view', 'enabled' => true],
             'vehicles' => ['label' => 'Kendaraan', 'icon' => 'car', 'group' => 'master', 'ability' => 'master.vehicles.view', 'enabled' => true],
-            'locations' => ['label' => 'Lokasi', 'icon' => 'location', 'group' => 'master', 'ability' => 'master.locations.view'],
-            'reports' => ['label' => 'Laporan', 'icon' => 'chart', 'group' => 'report', 'ability' => 'reports.view'],
-            'access' => ['label' => 'Role & Hak Akses', 'icon' => 'shield', 'group' => 'system', 'ability' => 'access.view', 'enabled' => true],
+            'locations' => ['label' => 'Lokasi', 'icon' => 'location', 'group' => 'master', 'ability' => 'master.locations.view', 'enabled' => true],
+            'reports' => ['label' => 'Laporan Harian', 'icon' => 'chart', 'group' => 'report', 'ability' => 'reports.view', 'enabled' => true],
+            'reports-monthly' => ['label' => 'Rekap Bulanan', 'icon' => 'calendar', 'group' => 'report', 'ability' => 'reports.monthly.view', 'enabled' => true],
+            'access' => ['label' => 'Role & Hak Akses', 'icon' => 'shield', 'group' => 'system', 'it_only' => true, 'enabled' => true],
             'audit' => ['label' => 'Audit Log', 'icon' => 'activity', 'group' => 'system', 'ability' => 'audit.view'],
             'settings' => ['label' => 'Server SMTP', 'icon' => 'settings', 'group' => 'configuration', 'it_only' => true, 'enabled' => true],
-            'report-schedules' => ['label' => 'Jadwal Email Laporan', 'icon' => 'calendar', 'group' => 'configuration', 'ability' => 'settings.view'],
+            'report-schedules' => ['label' => 'Jadwal Email Laporan', 'icon' => 'calendar', 'group' => 'configuration', 'ability' => 'settings.view', 'enabled' => true],
             'account' => ['label' => 'Akun Saya', 'icon' => 'user', 'group' => 'personal', 'enabled' => true],
         ])->map(fn (array $item): array => $item + ['enabled' => false])
             ->filter(fn (array $item): bool => $role === 'it' || (! ($item['it_only'] ?? false)
@@ -67,7 +67,7 @@ class AdminWorkspaceController extends Controller
             'section' => $section,
             'page' => array_replace($sections->get($section), match (true) {
                 isset($extra['attendanceDetailId']) => ['label' => 'Detail absensi'],
-                isset($extra['reportDetailId']) => ['label' => 'Detail laporan harian'],
+                isset($extra['reportDetailId']) => ['label' => $section === 'reports-monthly' ? 'Rincian sesi kerja' : 'Detail laporan harian'],
                 isset($extra['monthlyReportDriver']) => ['label' => 'Detail rekap bulanan'],
                 default => [],
             }),
@@ -103,14 +103,6 @@ class AdminWorkspaceController extends Controller
         return $this->workspace($request, $role, 'locations', ['locationEditor' => ['mode' => 'view', 'id' => $location]]);
     }
 
-    public function passengerStandards(Request $request, string $role, string $passenger): Response|RedirectResponse
-    {
-        abort_unless($request->user()->role === $role && $request->user()->can('master.passengers.view') && $request->user()->can('master.standards.view'), 403);
-        Passenger::whereHas('user', fn (Builder $q): Builder => $q->where('role', 'user'))->findOrFail($passenger);
-
-        return $this->workspace($request, $role, 'users', ['standardPassengerId' => $passenger]);
-    }
-
     public function attendanceDetail(Request $request, string $role, string $attendance): Response|RedirectResponse
     {
         abort_unless($request->user()->role === $role && $request->user()->can('attendance.view'), 403);
@@ -122,17 +114,25 @@ class AdminWorkspaceController extends Controller
     public function reportDetail(Request $request, string $role, string $attendance): Response|RedirectResponse
     {
         abort_unless($request->user()->role === $role && $request->user()->can('reports.view'), 403);
-        abort_unless(DB::table('work_sessions')->where('id', $attendance)->whereIn('status', ['open', 'completed'])->exists(), 404);
+        abort_unless(DB::table('work_sessions')->where('id', $attendance)->exists(), 404);
 
         return $this->workspace($request, $role, 'reports', ['reportDetailId' => $attendance]);
     }
 
     public function monthlyReportDetail(Request $request, string $role, string $driver): Response|RedirectResponse
     {
-        abort_unless($request->user()->role === $role && $request->user()->can('reports.view'), 403);
+        abort_unless($request->user()->role === $role && $request->user()->can('reports.monthly.view'), 403);
         $monthlyReportDriver = Driver::with('user:id,name,nik')->findOrFail($driver);
 
-        return $this->workspace($request, $role, 'reports', ['monthlyReportDriver' => $monthlyReportDriver]);
+        return $this->workspace($request, $role, 'reports-monthly', ['monthlyReportDriver' => $monthlyReportDriver]);
+    }
+
+    public function monthlyReportSession(Request $request, string $role, string $driver, string $attendance): Response|RedirectResponse
+    {
+        abort_unless($request->user()->role === $role && $request->user()->can('reports.monthly.view'), 403);
+        abort_unless(DB::table('work_sessions')->where('driver_id', $driver)->where('id', $attendance)->exists(), 404);
+
+        return $this->workspace($request, $role, 'reports-monthly', ['reportDetailId' => $attendance, 'monthlyReportDriverId' => $driver]);
     }
 
     public function dailyEmailPreview(Request $request, string $role, AttendanceReport $report): Response
@@ -148,15 +148,32 @@ class AdminWorkspaceController extends Controller
     public function monthlyEmailWorkbook(Request $request, string $role, AttendanceReport $report): BinaryFileResponse
     {
         $user = $request->user();
-        abort_unless($user->role === $role && $user->can('settings.view') && $user->can('reports.view') && $user->can('reports.export'), 403);
-        $schedule = DB::table('report_schedules')->where('code', 'MONTHLY')->first();
-        [$from, $to] = MonthlyReportPeriod::range(CarbonImmutable::now($schedule->timezone ?? 'Asia/Jakarta'), $schedule);
+        abort_unless($user->role === $role && $user->can(['settings.view', 'reports.monthly.view', 'reports.monthly.export']), 403);
+        [$from, $to] = $this->scheduledMonthRange();
         $file = $report->monthlyWorkbook($from, $to);
 
         return response()->download($file['path'], $file['filename'], [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Cache-Control' => 'no-store, private',
         ])->deleteFileAfterSend(true);
+    }
+
+    public function monthlyEmailPreview(Request $request, string $role, AttendanceReport $report): Response
+    {
+        $user = $request->user();
+        abort_unless($user->role === $role && $user->can(['settings.view', 'reports.monthly.view']), 403);
+        [$from, $to] = $this->scheduledMonthRange();
+        $email = new AttendanceReportMail($from, $report->monthlySummary($from, $to), $report->filename('monthly', $from, $to), periodEnd: $to);
+
+        return response($email->render())->header('Cache-Control', 'no-store, private');
+    }
+
+    /** @return array{string, string} */
+    private function scheduledMonthRange(): array
+    {
+        $schedule = DB::table('report_schedules')->where('code', 'MONTHLY')->first();
+
+        return MonthlyReportPeriod::range(CarbonImmutable::now($schedule->timezone ?? 'Asia/Jakarta'), $schedule);
     }
 
     public function legacy(Request $request, ?string $path = null): RedirectResponse

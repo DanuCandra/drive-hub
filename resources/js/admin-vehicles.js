@@ -2,6 +2,7 @@ import { http, apiErrors, apiMessage } from './services/http';
 import { notify } from './admin-notifications';
 import {
     templateTableLayout,
+    templateTableAction,
     templateTableResponsive,
     templateTableControl,
     templateTableLanguage,
@@ -44,9 +45,6 @@ export async function initializeVehicles() {
         root.querySelectorAll('[data-vehicles-state]').forEach((el) =>
             visible(el, el.dataset.vehiclesState === value),
         );
-    }
-    function action(vehicle, label, icon, key) {
-        return `<button type="button" class="btn btn-text-secondary rounded-pill waves-effect btn-icon" data-action="${key}" data-id="${escape(vehicle.id)}" aria-label="${label} ${escape(vehicle.plate_number)}"><i class="icon-base ti tabler-${icon} icon-22px" aria-hidden="true"></i></button>`;
     }
     function clearErrors() {
         form.querySelectorAll('[data-field-error]').forEach((el) => {
@@ -153,10 +151,14 @@ export async function initializeVehicles() {
                 className: 'all',
                 orderable: false,
                 searchable: false,
-                render: (value, type, vehicle) =>
-                    type === 'display'
-                        ? `<div class="d-flex align-items-center">${action(vehicle, canEdit ? 'Edit' : 'Detail', canEdit ? 'edit' : 'eye', 'edit')}${canDelete ? action(vehicle, 'Hapus', 'trash', 'delete') : ''}</div>`
-                        : '',
+                render: (value, type, vehicle) => {
+                    if (type !== 'display') return '';
+                    const actions = document.createElement('div');
+                    actions.className = 'd-flex align-items-center';
+                    actions.append(templateTableAction(vehicle.id, `${canEdit ? 'Edit' : 'Detail'} ${vehicle.plate_number}`, canEdit ? 'edit' : 'eye', 'edit'));
+                    if (canDelete) actions.append(templateTableAction(vehicle.id, `Hapus ${vehicle.plate_number}`, 'trash', 'delete'));
+                    return actions;
+                },
             },
         ],
         responsive: templateTableResponsive((row) => row.plate_number),
@@ -179,8 +181,8 @@ export async function initializeVehicles() {
         container.querySelectorAll('input,button').forEach((el) => (el.disabled = value));
     }
     editorElement.addEventListener('shown.bs.modal', () => {
-        if (!form.elements.namedItem('plate_number').disabled)
-            form.elements.namedItem('plate_number').focus();
+        const plate = form.elements.namedItem('plate_number');
+        (plate.disabled ? editorElement.querySelector('.btn-close') : plate).focus();
     });
     editorElement.addEventListener('hidden.bs.modal', () => form.reset());
     root.addEventListener('click', (event) => {

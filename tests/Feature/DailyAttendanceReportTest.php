@@ -8,6 +8,7 @@ use App\Models\WorkSession;
 use App\ReportEmailSender;
 use App\ScheduledAttendanceReport;
 use App\SmtpConnection;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -39,8 +40,11 @@ class DailyAttendanceReportTest extends TestCase
         $this->configureSmtp();
         $this->schedule('daily', ['office@example.test', 'it@example.test']);
         $this->schedule('monthly', ['monthly@example.test']);
-        WorkSession::factory()->create(['service_date' => '2026-12-03', 'status' => 'completed', 'recognized_duration_minutes' => 502]);
-        WorkSession::factory()->create(['service_date' => '2026-12-03']);
+        $this->completedSession();
+        WorkSession::factory()->create([
+            'service_date' => '2026-12-03',
+            'recognized_start_at' => CarbonImmutable::parse('2026-12-03 01:30:00', 'UTC'),
+        ]);
         WorkSession::factory()->create();
 
         $this->travelTo('2026-12-04 06:59:00 Asia/Jakarta');
@@ -61,7 +65,8 @@ class DailyAttendanceReportTest extends TestCase
         $this->assertTrue($zip->open(Storage::disk('local')->path($run->file_path)));
         try {
             $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
-            $this->assertStringContainsString('Selisih (menit)', $sheet);
+            $this->assertStringContainsString('Jam masuk (WIB)', $sheet);
+            $this->assertStringNotContainsString('Latitude', $sheet);
             $this->assertStringContainsString('2026-12-03', $sheet);
             $this->assertStringNotContainsString('2026-12-04', $sheet);
         } finally {
@@ -74,7 +79,7 @@ class DailyAttendanceReportTest extends TestCase
         Storage::fake('local');
         $this->configureSmtp();
         $this->schedule('daily', ['office@example.test']);
-        WorkSession::factory()->create(['service_date' => '2026-12-03', 'status' => 'completed', 'recognized_duration_minutes' => 502]);
+        $this->completedSession();
         $reports = app(ScheduledAttendanceReport::class);
         $reports->prepareDue();
         $id = DB::table('report_deliveries')->sole()->id;
@@ -131,7 +136,7 @@ class DailyAttendanceReportTest extends TestCase
 
     public function test_email_preview_renders_yesterdays_summary_without_creating_a_send(): void
     {
-        WorkSession::factory()->create(['service_date' => '2026-12-03', 'status' => 'completed', 'recognized_duration_minutes' => 502]);
+        $this->completedSession();
         $url = '/admin/ga/report-schedules/daily/preview';
         $this->actingAs(User::factory()->ga()->create());
         DB::table('role_permissions')->insert(['role' => 'ga', 'ability' => 'settings.view']);
@@ -141,6 +146,15 @@ class DailyAttendanceReportTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Kamis, 3 Desember 2026')->assertSee('8 jam 22 menit')
             ->assertSee('AST-DriveHub-harian-2026-12-03-2026-12-03.xlsx');
         $this->assertDatabaseCount('report_runs', 0);
+    }
+
+    private function completedSession(): void
+    {
+        $start = CarbonImmutable::parse('2026-12-03 01:00:00', 'UTC');
+        WorkSession::factory()->create([
+            'service_date' => '2026-12-03', 'recognized_start_at' => $start,
+            'recognized_end_at' => $start->addMinutes(502), 'recognized_duration_minutes' => 502,
+        ]);
     }
 
     /** @param list<string> $emails */

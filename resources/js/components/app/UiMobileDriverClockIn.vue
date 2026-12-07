@@ -1,167 +1,193 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Clock3, LocateFixed, MapPin } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
+import { ArrowRight, MapPin } from '@lucide/vue';
 import UiMobileButton from './UiMobileButton.vue';
-import UiMobileField from './UiMobileField.vue';
-import UiMobileSheet from './UiMobileSheet.vue';
+import UiMobileAttendanceSync from './UiMobileAttendanceSync.vue';
+import UiMobileLink from './UiMobileLink.vue';
+import UiMobileAttendanceLocationSheet from './UiMobileAttendanceLocationSheet.vue';
 import UiMobileState from './UiMobileState.vue';
 import UiMobileStatus from './UiMobileStatus.vue';
 import { useDriverClockIn } from '@/composables/useDriverClockIn';
 import { portalTime } from '@/lib/mobile-portal';
 
-const emit = defineEmits<{ recorded: [early: boolean]; refresh: [] }>();
 const {
-    status,
-    result,
-    errorTitle,
-    error,
+    attendance,
+    loading,
     saving,
-    saveError,
-    earlyOpen,
-    driverNote,
-    pendingEarly,
+    loadError,
     pending,
-    busy,
-    canRequestEarly,
-    canClockIn,
-    canSubmitEarly,
-    labels,
-    check,
+    saveError,
+    location,
+    canConfirm,
+    checkLocation,
+    resetLocation,
+    load,
     clockIn,
-} = useDriverClockIn({
-    recorded: (_location, early) => {
-        earlyOpen.value = false;
-        emit('recorded', early);
-    },
-    refresh: () => emit('refresh'),
-});
-const checking = computed(() => status.value === 'gps' || status.value === 'checking');
-const location = computed(() => (result.value?.status === 'inside' ? result.value.location : null));
-const opensAt = computed(() =>
-    location.value && result.value?.clock_in_opens_at
-        ? portalTime(result.value.clock_in_opens_at)
-        : null,
+} = useDriverClockIn();
+const session = computed(() => attendance.value?.session);
+const completedSession = computed(() => attendance.value?.completed_session);
+const clockInOpen = ref(false);
+const workMinutes = ref(0);
+const duration = computed(() =>
+    session.value ? workMinutes.value : (completedSession.value?.duration_minutes ?? 0),
 );
-const locationMessage = computed(() => {
-    if (status.value === 'error') return { title: errorTitle.value, description: error.value };
-    if (result.value?.status === 'outside')
-        return { title: labels.outside, description: 'Dekati titik absensi AST atau MESS.' };
-    if (result.value?.status === 'uncertain')
-        return {
-            title: 'Lokasi belum akurat',
-            description: 'Cek ulang di tempat yang lebih terbuka.',
-        };
-    return status.value === 'expired'
-        ? { title: 'Cek ulang lokasi', description: 'Posisi perlu diperbarui.' }
-        : { title: 'Lokasi absensi', description: 'Periksa lokasi sebelum absen.' };
+const dateFormat = new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium',
+    timeZone: 'Asia/Jakarta',
+});
+const serviceDay = computed(() =>
+    completedSession.value
+        ? dateFormat.format(new Date(`${completedSession.value.service_date}T00:00:00+07:00`))
+        : '',
+);
+const clockOutDay = computed(() =>
+    completedSession.value ? dateFormat.format(new Date(completedSession.value.clock_out_at)) : '',
+);
+
+watch(clockInOpen, (open) => {
+    if (open) void checkLocation();
+    else resetLocation();
+});
+watch([session, pending], ([active, queued]) => {
+    if (active || queued) clockInOpen.value = false;
+});
+
+async function confirmClockIn(): Promise<void> {
+    if (await clockIn()) clockInOpen.value = false;
+}
+
+watch(session, (activeSession, _, onCleanup) => {
+    if (!activeSession) return;
+    const startedAt = performance.now();
+    const updateMinutes = () => {
+        const seconds = activeSession.elapsed_seconds + (performance.now() - startedAt) / 1000;
+        workMinutes.value = Math.floor(seconds / 60);
+    };
+    updateMinutes();
+    const clock = setInterval(updateMinutes, 1000);
+    onCleanup(() => clearInterval(clock));
 });
 </script>
 
 <template>
-    <section aria-labelledby="driver-clock-in-title">
-        <div class="ui-mobile-panel ui-mobile-work-panel" :aria-busy="busy">
-            <div class="ui-mobile-work-heading">
-                <h2 id="driver-clock-in-title">Absensi</h2>
-                <UiMobileStatus tone="neutral">Belum absen</UiMobileStatus>
-            </div>
-            <div class="mt-4">
-                <UiMobileState v-if="checking" state="loading" />
-                <UiMobileState
-                    v-else-if="result?.status === 'unconfigured'"
-                    state="empty"
-                    title="Lokasi belum diatur"
-                    description="Hubungi GA untuk mengatur titik absensi."
-                />
-                <div v-else class="ui-mobile-location-result" role="status" aria-live="polite">
-                    <span
-                        class="ui-mobile-location-icon"
-                        :class="{
-                            'ui-mobile-location-icon--success': location,
-                            'ui-mobile-location-icon--warning': !location && status !== 'idle',
-                        }"
-                        aria-hidden="true"
-                        ><MapPin :size="21"
-                    /></span>
-                    <div>
-                        <h3>{{ location?.name ?? locationMessage.title }}</h3>
-                        <p v-if="opensAt" id="driver-clock-in-opens">
-                            Dibuka pukul {{ opensAt }} WIB
-                        </p>
-                        <p v-else>{{ locationMessage.description }}</p>
-                    </div>
-                </div>
-            </div>
-            <p v-if="saveError && !earlyOpen" class="ui-mobile-early-copy mt-3" role="alert">
+    <UiMobileAttendanceSync
+        v-if="pending"
+        action="Clock In"
+        :sending="saving"
+        :message="saveError"
+        @retry="clockIn"
+    />
+    <UiMobileState v-else-if="loading" state="loading" />
+    <UiMobileState
+        v-else-if="loadError"
+        state="error"
+        title="Status kerja belum dapat dimuat"
+        :description="loadError"
+        @retry="load"
+    />
+    <UiMobileState
+        v-else-if="!attendance?.profile_configured"
+        state="empty"
+        title="Profil Driver belum diatur"
+        description="Hubungi admin."
+    />
+    <div v-else class="ui-mobile-driver-day">
+        <section v-if="!session" aria-label="Clock In" :aria-busy="saving">
+            <UiMobileButton :loading="saving" aria-haspopup="dialog" @click="clockInOpen = true">
+                {{ saving ? 'Memproses Clock In…' : 'Clock In' }}
+            </UiMobileButton>
+            <p
+                v-if="saveError && !clockInOpen"
+                class="ui-mobile-field-message ui-mobile-work-action"
+                role="alert"
+            >
                 {{ saveError }}
             </p>
-        </div>
-
-        <UiMobileButton
-            class="ui-mobile-work-action"
-            :disabled="!canClockIn"
-            :loading="saving && !pendingEarly"
-            :aria-describedby="opensAt ? 'driver-clock-in-opens' : undefined"
-            @click="clockIn()"
+        </section>
+        <section
+            v-if="session || completedSession"
+            class="ui-mobile-panel"
+            aria-labelledby="driver-work-title"
         >
-            <Clock3 v-if="!saving" :size="19" aria-hidden="true" />
-            {{ pending && !pendingEarly ? 'Kirim ulang absensi' : 'Absen Masuk' }}
-        </UiMobileButton>
-        <UiMobileButton
-            v-if="canRequestEarly || (pending && pendingEarly)"
-            variant="secondary"
-            class="ui-mobile-work-action"
-            aria-haspopup="dialog"
-            :aria-expanded="earlyOpen"
-            :disabled="busy"
-            @click="earlyOpen = true"
-        >
-            {{ pending ? 'Kirim ulang pengajuan' : 'Ajukan Absen Lebih Awal' }}
-        </UiMobileButton>
-        <UiMobileButton
-            v-if="!pending"
-            variant="quiet"
-            class="mt-2"
-            :disabled="busy"
-            :loading="checking"
-            @click="check"
-        >
-            <LocateFixed v-if="!checking" :size="18" aria-hidden="true" />
-            {{
-                checking
-                    ? 'Memeriksa lokasi…'
-                    : status === 'idle'
-                      ? 'Cek lokasi'
-                      : 'Cek ulang lokasi'
-            }}
-        </UiMobileButton>
-    </section>
-
-    <UiMobileSheet
-        v-model:open="earlyOpen"
-        title="Absen Lebih Awal"
-        description="Ajukan waktu masuk lebih awal untuk diverifikasi GA."
-    >
-        <form class="ui-mobile-early-form" @submit.prevent="clockIn(true)">
-            <UiMobileField
-                v-model="driverNote"
-                label="Catatan (opsional)"
-                hint="Waktu masuk mengikuti jam standar sampai pengajuan disetujui."
-                multiline
-                maxlength="1000"
-                :disabled="saving || !!pending"
-            />
-            <p v-if="saveError" class="ui-mobile-early-copy" role="alert">{{ saveError }}</p>
-            <UiMobileButton
-                v-if="canSubmitEarly || saving"
-                type="submit"
-                :loading="saving"
-                :disabled="!canSubmitEarly"
+            <div class="ui-mobile-work-heading">
+                <div>
+                    <h2 id="driver-work-title">{{ session ? 'Waktu kerja' : 'Sesi terakhir' }}</h2>
+                    <p class="ui-mobile-work-duration">
+                        {{ Math.floor(duration / 60) }}<small> jam </small>{{ duration % 60
+                        }}<small> menit</small>
+                    </p>
+                    <time
+                        v-if="completedSession"
+                        class="ui-mobile-work-location"
+                        :datetime="completedSession.service_date"
+                        >{{ serviceDay }}</time
+                    >
+                </div>
+                <UiMobileStatus :tone="session?.return_started ? 'warning' : 'success'">
+                    {{
+                        session
+                            ? session.return_started
+                                ? 'Menunggu Clock Out'
+                                : 'Sedang bekerja'
+                            : 'Selesai'
+                    }}
+                </UiMobileStatus>
+            </div>
+            <dl class="ui-mobile-work-times">
+                <div>
+                    <dt>Clock In</dt>
+                    <dd>
+                        <strong
+                            ><time
+                                :datetime="session?.clock_in_at ?? completedSession?.clock_in_at"
+                                >{{
+                                    portalTime(
+                                        session?.clock_in_at ?? completedSession?.clock_in_at,
+                                    )
+                                }}</time
+                            ></strong
+                        >
+                    </dd>
+                </div>
+                <div v-if="session?.location_name">
+                    <dt>Lokasi Clock In</dt>
+                    <dd>
+                        <span
+                            ><MapPin :size="15" aria-hidden="true" />{{
+                                session.location_name
+                            }}</span
+                        >
+                    </dd>
+                </div>
+                <div v-if="completedSession">
+                    <dt>Clock Out</dt>
+                    <dd>
+                        <strong
+                            ><time :datetime="completedSession.clock_out_at">{{
+                                portalTime(completedSession.clock_out_at)
+                            }}</time></strong
+                        >
+                        <span v-if="clockOutDay !== serviceDay">{{ clockOutDay }}</span>
+                    </dd>
+                </div>
+            </dl>
+            <UiMobileLink
+                v-if="session"
+                :to="{ name: 'driver-live-service' }"
+                class="ui-mobile-action ui-mobile-work-action"
             >
-                {{ pending ? 'Kirim ulang pengajuan' : 'Kirim pengajuan' }}
-            </UiMobileButton>
-            <UiMobileButton v-else variant="secondary" :loading="checking" @click="check">
-                Cek ulang lokasi
-            </UiMobileButton>
-        </form>
-    </UiMobileSheet>
+                {{ session.return_started ? 'Lihat layanan' : 'Drive In Pulang'
+                }}<ArrowRight :size="18" aria-hidden="true" />
+            </UiMobileLink>
+        </section>
+    </div>
+    <UiMobileAttendanceLocationSheet
+        v-model:open="clockInOpen"
+        action="Clock In"
+        :location="location"
+        :saving="saving"
+        :can-confirm="canConfirm"
+        @confirm="confirmClockIn"
+        @refresh="checkLocation"
+    />
 </template>

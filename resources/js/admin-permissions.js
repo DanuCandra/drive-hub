@@ -17,6 +17,7 @@ export async function initializePermissions() {
         'Master Data': 'database',
         Laporan: 'chart-bar',
         Sistem: 'settings',
+        Pengaturan: 'settings',
     };
     const menuIcons = {
         dashboard: 'smart-home',
@@ -25,11 +26,10 @@ export async function initializePermissions() {
         'master.accounts': 'id-badge-2',
         'master.drivers': 'steering-wheel',
         'master.passengers': 'users',
-        'master.standards': 'clock-hour-4',
         'master.vehicles': 'car',
         'master.locations': 'map-pin',
         reports: 'chart-bar',
-        access: 'shield-check',
+        'reports.monthly': 'calendar',
         audit: 'list-details',
         settings: 'settings',
     };

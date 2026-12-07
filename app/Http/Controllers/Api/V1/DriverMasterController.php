@@ -21,24 +21,29 @@ use Illuminate\Validation\ValidationException;
 
 class DriverMasterController extends Controller
 {
+    private const array AUDIT_FIELDS = ['user_id', 'default_vehicle_id', 'default_vehicle_origin'];
+
     /** @return Builder<Driver> */
     private function query(): Builder
     {
         return Driver::query()->join('users', 'users.id', '=', 'drivers.user_id')->leftJoin('vehicles', 'vehicles.id', '=', 'drivers.default_vehicle_id')->where('users.role', 'driver')->select('drivers.*')
-            ->with(['user:id,nik,name', 'defaultVehicle:id,plate_number,brand,model', 'defaultForPassengers' => fn (HasMany $query): HasMany => $query->whereHas('user', fn (Builder $user): Builder => $user->where('role', 'user'))->with('user:id,nik,name')]);
+            ->with(['user:id,nik,name', 'defaultVehicle:id,plate_number,brand,model', 'defaultForPassengers' => fn (HasMany $query): HasMany => $query->whereHas('user', fn (Builder $user): Builder => $user->where('role', 'user'))->with('user:id,nik,name')->orderBy('id')]);
     }
 
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('master.drivers.view'), 403, 'Akses tidak diizinkan.');
-        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'], 'sort' => ['nullable', 'in:name,nik,plate_number'], 'direction' => ['nullable', 'in:asc,desc']]);
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1', 'max:21474836'], 'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'], 'sort' => ['nullable', 'in:name,nik,plate_number'], 'direction' => ['nullable', 'in:asc,desc']]);
         $query = $this->query();
         $total = (clone $query)->count();
-        if (isset($filters['q']) && $filters['q'] !== '') {
-            $term = $this->term($filters['q']);
-            $query->where(function (Builder $search) use ($term): void {
-                $search->whereRaw("users.name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("users.nik LIKE ? ESCAPE '!'", [$term])->orWhereRaw("vehicles.plate_number LIKE ? ESCAPE '!'", [$term])
-                    ->orWhereHas('defaultForPassengers.user', fn (Builder $user): Builder => $user->where('role', 'user')->whereRaw("users.name LIKE ? ESCAPE '!'", [$term]));
+        $keyword = trim($filters['q'] ?? '');
+        if ($keyword !== '') {
+            $term = $this->term($keyword);
+            $query->where(function (Builder $search) use ($term, $keyword): void {
+                $search->whereRaw("users.name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("users.nik LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereHas('defaultVehicle', fn (Builder $vehicle): Builder => $vehicle->matchingSearch($keyword))
+                    ->orWhereHas('defaultForPassengers.user', fn (Builder $user): Builder => $user->where('role', 'user')->whereRaw("users.name LIKE ? ESCAPE '!'", [$term]))
+                    ->orWhereRaw("drivers.default_vehicle_origin LIKE ? ESCAPE '!'", [$term]);
             });
         }
         $sort = match ($filters['sort'] ?? 'name') {
@@ -58,20 +63,25 @@ class DriverMasterController extends Controller
 
     public function options(Request $request, string $type): JsonResponse
     {
-        abort_unless($request->user()->can('master.drivers.create') || $request->user()->can('master.drivers.edit'), 403, 'Akses tidak diizinkan.');
-        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1']]);
-        $query = $type === 'accounts' ? User::query()->where('role', 'driver')->whereDoesntHave('driver') : Vehicle::query();
-        if (isset($filters['q']) && $filters['q'] !== '') {
-            $term = $this->term($filters['q']);
-            $query->where(function (Builder $search) use ($term, $type): void {
-                if ($type === 'accounts') {
-                    $search->whereRaw("name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("nik LIKE ? ESCAPE '!'", [$term]);
-                } else {
-                    $search->whereRaw("plate_number LIKE ? ESCAPE '!'", [$term])->orWhereRaw("brand LIKE ? ESCAPE '!'", [$term])->orWhereRaw("model LIKE ? ESCAPE '!'", [$term]);
-                }
-            });
+        $accounts = $type === 'accounts';
+        $actor = $request->user();
+        abort_unless($actor->can('master.drivers.create') || (! $accounts && $actor->can('master.drivers.edit')), 403, 'Akses tidak diizinkan.');
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1', 'max:21474836']]);
+        $keyword = trim($filters['q'] ?? '');
+
+        if ($accounts) {
+            $query = User::query()->where('role', 'driver')->whereDoesntHave('driver');
+            if ($keyword !== '') {
+                $term = $this->term($keyword);
+                $query->where(fn (Builder $search): Builder => $search->whereRaw("name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("nik LIKE ? ESCAPE '!'", [$term]));
+            }
+        } else {
+            $query = Vehicle::query();
+            if ($keyword !== '') {
+                $query->matchingSearch($keyword);
+            }
         }
-        $page = $query->orderBy($type === 'accounts' ? 'name' : 'plate_number')->orderBy('id')->paginate(20);
+        $page = $query->orderBy($accounts ? 'name' : 'plate_number')->orderBy('id')->simplePaginate(20);
 
         return response()->json(['data' => $page->getCollection()->map(fn (User|Vehicle $item): array => ['id' => (string) $item->id, 'text' => $item instanceof User ? $item->name.' · '.$item->nik : $item->plate_number.' · '.$item->brand.' '.$item->model])->values()->all(), 'meta' => ['has_more' => $page->hasMorePages()]])->header('Cache-Control', 'no-store, private');
     }
@@ -104,17 +114,19 @@ class DriverMasterController extends Controller
                 if ($vehicleId !== null && ! Vehicle::whereKey($vehicleId)->lockForUpdate()->first()) {
                     throw ValidationException::withMessages(['default_vehicle_id' => 'Kendaraan tidak tersedia.']);
                 }
-                $before = $id ? $record->only(['user_id', 'default_vehicle_id']) : null;
-                $record->fill(['default_vehicle_id' => $vehicleId])->save();
-                $this->audit($request, $record, $id ? 'updated' : 'created', $before, $record->only(['user_id', 'default_vehicle_id']));
+                $before = $id ? $record->only(self::AUDIT_FIELDS) : null;
+                $record->default_vehicle_id = $vehicleId;
+                $record->default_vehicle_origin = $request->validated('default_vehicle_origin', $record->default_vehicle_origin);
+                $record->save();
+                $this->audit($request, $record, $id ? 'updated' : 'created', $before, $record->only(self::AUDIT_FIELDS));
 
-                return $record;
+                return $this->query()->whereKey($record->id)->firstOrFail();
             }, 3);
         } catch (UniqueConstraintViolationException $exception) {
             abort(409, 'Akun ini sudah memiliki profil Driver. Muat ulang data.');
         }
 
-        return new DriverMasterResource($this->query()->where('drivers.id', $record->id)->firstOrFail());
+        return new DriverMasterResource($record);
     }
 
     public function destroy(Request $request, string $driver): Response
@@ -126,14 +138,15 @@ class DriverMasterController extends Controller
                 $this->authorizeMutation($request, 'delete');
                 $record = Driver::lockForUpdate()->findOrFail($driver);
                 $this->checkRevision($request, $record);
-                $before = $record->only(['user_id', 'default_vehicle_id']);
+                $before = $record->only(self::AUDIT_FIELDS);
                 $record->delete();
                 $this->audit($request, $record, 'deleted', $before, null);
             }, 3);
         } catch (QueryException $exception) {
             if (in_array((string) $exception->getCode(), ['23000', '19'], true)) {
                 abort(409, 'Driver masih terhubung ke User atau riwayat operasional. Sesuaikan relasinya terlebih dahulu.');
-            }throw $exception;
+            }
+            throw $exception;
         }
 
         return response()->noContent();
@@ -155,8 +168,8 @@ class DriverMasterController extends Controller
         return '%'.str_replace(['!', '%', '_', '['], ['!!', '!%', '!_', '!['], $value).'%';
     }
 
-    /** @param array{user_id:int,default_vehicle_id:int|null}|null $before
-     * @param array{user_id:int,default_vehicle_id:int|null}|null $after */
+    /** @param array{user_id:int,default_vehicle_id:int|null,default_vehicle_origin:string|null}|null $before
+     * @param array{user_id:int,default_vehicle_id:int|null,default_vehicle_origin:string|null}|null $after */
     private function audit(Request $request, Driver $driver, string $action, ?array $before, ?array $after): void
     {
         AuditLog::create(['actor_user_id' => $request->user()->id, 'actor_role' => $request->user()->role, 'action' => 'master.drivers.'.$action, 'subject_type' => Driver::class, 'subject_id' => $driver->id, 'before_values' => $before, 'after_values' => $after, 'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(), 'occurred_at' => now()]);

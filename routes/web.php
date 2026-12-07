@@ -30,11 +30,13 @@ Route::middleware(['auth:web', 'account.active', 'auth.session'])->group(functio
         Route::get('/admin/{role}/locations/create', [AdminWorkspaceController::class, 'createLocation'])->whereIn('role', ['it', 'ga'])->name('admin.locations.create');
         Route::get('/admin/{role}/locations/{location}/edit', [AdminWorkspaceController::class, 'editLocation'])->whereIn('role', ['it', 'ga'])->whereNumber('location')->name('admin.locations.edit');
         Route::get('/admin/{role}/locations/{location}', [AdminWorkspaceController::class, 'showLocation'])->whereIn('role', ['it', 'ga'])->whereNumber('location')->name('admin.locations.show');
-        Route::get('/admin/{role}/users/{passenger}/standards', [AdminWorkspaceController::class, 'passengerStandards'])->whereIn('role', ['it', 'ga'])->whereNumber('passenger')->name('admin.passengers.standards');
         Route::get('/admin/{role}/attendance/{attendance}', [AdminWorkspaceController::class, 'attendanceDetail'])->whereIn('role', ['it', 'ga'])->whereNumber('attendance')->name('admin.attendance.show');
         Route::get('/admin/{role}/reports/attendance/{attendance}', [AdminWorkspaceController::class, 'reportDetail'])->whereIn('role', ['it', 'ga'])->whereNumber('attendance')->name('admin.reports.show');
         Route::get('/admin/{role}/reports/monthly/{driver}', [AdminWorkspaceController::class, 'monthlyReportDetail'])->whereIn('role', ['it', 'ga'])->whereNumber('driver')->name('admin.reports.monthly.show');
+        Route::get('/admin/{role}/reports/monthly/{driver}/sessions/{attendance}', [AdminWorkspaceController::class, 'monthlyReportSession'])
+            ->whereIn('role', ['it', 'ga'])->whereNumber(['driver', 'attendance'])->name('admin.reports.monthly.session');
         Route::get('/admin/{role}/report-schedules/daily/preview', [AdminWorkspaceController::class, 'dailyEmailPreview'])->whereIn('role', ['it', 'ga'])->name('admin.reports.daily.email-preview');
+        Route::get('/admin/{role}/report-schedules/monthly/preview', [AdminWorkspaceController::class, 'monthlyEmailPreview'])->whereIn('role', ['it', 'ga'])->name('admin.reports.monthly.email-preview');
         Route::get('/admin/{role}/report-schedules/monthly/workbook', [AdminWorkspaceController::class, 'monthlyEmailWorkbook'])->whereIn('role', ['it', 'ga'])->name('admin.reports.monthly.email-workbook');
     });
     Route::get('/admin/{role}/{section?}', AdminWorkspaceController::class)

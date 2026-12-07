@@ -3,6 +3,13 @@ import { computed } from 'vue';
 import UiMobileHomeMotion from './UiMobileHomeMotion.vue';
 
 const props = defineProps<{ name: string; now: Date }>();
+const displayName = computed(() => props.name.trim());
+const nameSize = computed(() => {
+    const length = [...displayName.value].length;
+    if (length > 30) return 'compact';
+    if (length > 18) return 'medium';
+    return undefined;
+});
 const dateFormat = new Intl.DateTimeFormat('id-ID', {
     timeZone: 'Asia/Jakarta',
     weekday: 'short',
@@ -33,9 +40,9 @@ const greeting = computed(() => {
 <template>
     <div class="ui-mobile-hero">
         <UiMobileHomeMotion area="greeting" class="ui-mobile-greeting">
-            <div>
+            <div class="ui-mobile-greeting-full-name">
                 <p>{{ greeting }},</p>
-                <h1>{{ name.split(' ')[0] }}</h1>
+                <h1 :data-name-size="nameSize">{{ displayName }}</h1>
             </div>
             <div class="ui-mobile-greeting-clock">
                 <time :datetime="now.toISOString()">{{ dateFormat.format(now) }}</time>

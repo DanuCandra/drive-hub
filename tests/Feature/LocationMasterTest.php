@@ -26,7 +26,7 @@ class LocationMasterTest extends TestCase
 
     private function values(array $changes = []): array
     {
-        return array_replace(['code' => 'AST-TEST', 'name' => 'AST Test', 'type' => 'AST', 'latitude' => '-6.9000000', 'longitude' => '110.4000000', 'radius_meters' => 150, 'clock_in_time' => '05:30'], $changes);
+        return array_replace(['code' => 'AST-TEST', 'name' => 'AST Test', 'type' => 'AST', 'latitude' => '-6.9000000', 'longitude' => '110.4000000', 'radius_meters' => 150], $changes);
     }
 
     private function grant(array $actions): void
@@ -58,21 +58,18 @@ class LocationMasterTest extends TestCase
 
     public static function refusedRoles(): array
     {
-        return [['driver'], ['user'], ['ga']];
+        return [['driver'], ['user'], ['ga'], ['security']];
     }
 
-    public function test_it_can_manage_location_coordinates_radius_and_standard_clock_with_audit(): void
+    public function test_it_can_manage_location_coordinates_radius_and_type_with_audit(): void
     {
         $it = User::factory()->it()->create();
         $this->actingAs($it);
-        $created = $this->postJson('/api/v1/master/locations', $this->values(['code' => ' ast-test ', 'name' => ' AST  Test ']))->assertCreated()->assertJsonPath('data.code', 'AST-TEST')->assertJsonPath('data.name', 'AST Test')->assertJsonPath('data.clock_in_time', '05:30')->assertJsonPath('data.latitude', '-6.9000000');
-        $created->assertJsonPath('data.clock_in_window_minutes', 15)->assertJsonPath('data.return_late_tolerance_minutes', null);
+        $created = $this->postJson('/api/v1/master/locations', $this->values(['code' => ' ast-test ', 'name' => ' AST  Test ']))->assertCreated()->assertJsonPath('data.code', 'AST-TEST')->assertJsonPath('data.name', 'AST Test')->assertJsonPath('data.latitude', '-6.9000000');
+        $created->assertJsonMissingPath('data.clock_in_time')->assertJsonMissingPath('data.return_late_tolerance_minutes');
         $id = $created->json('data.id');
-        $location = Location::findOrFail($id);
-        $this->assertSame($it->id, $location->created_by_user_id);
-        $this->assertSame('Asia/Jakarta', $location->timezone);
-        $updated = $this->putJson('/api/v1/master/locations/'.$id, $this->values(['type' => 'MESS', 'clock_in_time' => '06:00', 'clock_in_window_minutes' => 25, 'radius_meters' => 200, 'latitude' => '-6.9111111', 'revision' => $created->json('data.revision')]))->assertOk()->assertJsonPath('data.radius_meters', 200)->assertJsonPath('data.clock_in_time', '06:00')->assertJsonPath('data.clock_in_window_minutes', 25);
-        $this->assertDatabaseHas('locations', ['id' => $id, 'type' => 'MESS', 'radius_meters' => 200, 'clock_in_window_minutes' => 25]);
+        $updated = $this->putJson('/api/v1/master/locations/'.$id, $this->values(['type' => 'MESS', 'radius_meters' => 200, 'latitude' => '-6.9111111', 'revision' => $created->json('data.revision')]))->assertOk()->assertJsonPath('data.radius_meters', 200)->assertJsonPath('data.latitude', '-6.9111111');
+        $this->assertDatabaseHas('locations', ['id' => $id, 'type' => 'MESS', 'radius_meters' => 200]);
         $this->deleteJson('/api/v1/master/locations/'.$id, ['revision' => $updated->json('data.revision')])->assertNoContent();
         $this->assertDatabaseMissing('locations', ['id' => $id]);
         foreach (['created', 'updated', 'deleted'] as $action) {
@@ -81,25 +78,25 @@ class LocationMasterTest extends TestCase
         $this->assertDatabaseCount('drivers', 0);
     }
 
-    public function test_location_tolerance_is_independent_and_requires_location_edit_permission(): void
+    public function test_location_radius_is_independent_and_requires_location_edit_permission(): void
     {
-        $location = Location::factory()->create(['return_late_tolerance_minutes' => 5]);
-        $other = Location::factory()->create(['return_late_tolerance_minutes' => 30]);
+        $location = Location::factory()->create(['radius_meters' => 150]);
+        $other = Location::factory()->create(['radius_meters' => 300]);
         $this->actingAs(User::factory()->ga()->create());
         $this->grant(['view']);
         $url = '/api/v1/master/locations/'.$location->id;
-        $read = $this->getJson($url)->assertOk()->assertJsonPath('data.return_late_tolerance_minutes', 5);
-        $change = $this->values(['revision' => $read->json('data.revision'), 'return_late_tolerance_minutes' => 0]);
+        $read = $this->getJson($url)->assertOk()->assertJsonPath('data.radius_meters', 150);
+        $change = $this->values(['revision' => $read->json('data.revision'), 'radius_meters' => 200]);
         $this->putJson($url, $change)->assertForbidden();
 
         $this->grant(['edit']);
-        $updated = $this->putJson($url, $change)->assertOk()->assertJsonPath('data.return_late_tolerance_minutes', 0);
-        $this->putJson($url, array_replace($change, ['return_late_tolerance_minutes' => 20]))->assertConflict();
-        $this->assertDatabaseHas('locations', ['id' => $other->id, 'return_late_tolerance_minutes' => 30]);
+        $updated = $this->putJson($url, $change)->assertOk()->assertJsonPath('data.radius_meters', 200);
+        $this->putJson($url, array_replace($change, ['radius_meters' => 250]))->assertConflict();
+        $this->assertDatabaseHas('locations', ['id' => $other->id, 'radius_meters' => 300]);
         $audit = DB::table('audit_logs')->where('action', 'master.locations.updated')->where('subject_id', $location->id)->first();
-        $this->assertSame(0, json_decode($audit->after_values, true, flags: JSON_THROW_ON_ERROR)['return_late_tolerance_minutes']);
-        $this->putJson($url, array_replace($change, ['revision' => $updated->json('data.revision'), 'return_late_tolerance_minutes' => null]))
-            ->assertOk()->assertJsonPath('data.return_late_tolerance_minutes', null);
+        $this->assertSame(200, json_decode($audit->after_values, true, flags: JSON_THROW_ON_ERROR)['radius_meters']);
+        $this->putJson($url, array_replace($change, ['revision' => $updated->json('data.revision'), 'radius_meters' => 175]))
+            ->assertOk()->assertJsonPath('data.radius_meters', 175);
     }
 
     #[DataProvider('invalidValues')]
@@ -115,12 +112,11 @@ class LocationMasterTest extends TestCase
             'latitude' => [['latitude' => 90.1], ['latitude']], 'longitude' => [['longitude' => -180.1], ['longitude']],
             'precision' => [['latitude' => '-6.12345678'], ['latitude']], 'missing pin' => [['latitude' => null, 'longitude' => null], ['latitude', 'longitude']],
             'zero radius' => [['radius_meters' => 0], ['radius_meters']], 'fraction' => [['radius_meters' => 1.5], ['radius_meters']],
-            'db limit' => [['radius_meters' => 2147483648], ['radius_meters']], 'time' => [['clock_in_time' => '25:00'], ['clock_in_time']],
-            'negative window' => [['clock_in_window_minutes' => -1], ['clock_in_window_minutes']],
-            'negative return tolerance' => [['return_late_tolerance_minutes' => -1], ['return_late_tolerance_minutes']],
-            'fractional return tolerance' => [['return_late_tolerance_minutes' => 1.5], ['return_late_tolerance_minutes']],
-            'oversized return tolerance' => [['return_late_tolerance_minutes' => 2147483648], ['return_late_tolerance_minutes']],
-            'fractional window' => [['clock_in_window_minutes' => 2.5], ['clock_in_window_minutes']],
+            'db limit' => [['radius_meters' => 2147483648], ['radius_meters']],
+            'legacy time fields' => [
+                ['clock_in_time' => '05:30', 'clock_in_window_minutes' => 15, 'return_late_tolerance_minutes' => 30],
+                ['clock_in_time', 'clock_in_window_minutes', 'return_late_tolerance_minutes'],
+            ],
             'type' => [['type' => 'OTHER'], ['type']], 'code' => [['code' => 'AST/1'], ['code']],
             'internal fields' => [['is_active' => true, 'reason' => 'note', 'driver_id' => 1, 'timezone' => 'UTC', 'created_by_user_id' => 1], ['is_active', 'reason', 'driver_id', 'timezone', 'created_by_user_id']],
         ];
@@ -131,7 +127,7 @@ class LocationMasterTest extends TestCase
         $this->actingAs(User::factory()->it()->create());
         Location::factory()->create(['code' => 'AST-TEST']);
         $this->postJson('/api/v1/master/locations', $this->values(['code' => 'ast-test']))->assertUnprocessable()->assertJsonValidationErrors('code');
-        $this->postJson('/api/v1/master/locations', [])->assertUnprocessable()->assertJsonValidationErrors(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters', 'clock_in_time']);
+        $this->postJson('/api/v1/master/locations', [])->assertUnprocessable()->assertJsonValidationErrors(['code', 'name', 'type', 'latitude', 'longitude', 'radius_meters']);
     }
 
     public function test_search_type_filter_sort_and_pagination_use_literal_search_characters(): void
@@ -157,18 +153,19 @@ class LocationMasterTest extends TestCase
         $this->assertSame(350, $location->fresh()->radius_meters);
     }
 
-    public function test_mess_used_by_a_user_cannot_be_deleted_or_converted_to_ast(): void
+    public function test_unused_mess_can_be_converted_without_changing_any_user_profile(): void
     {
         $this->actingAs(User::factory()->it()->create());
         $location = Location::factory()->mess()->create();
-        Passenger::factory()->mess()->create(['mess_location_id' => $location->id]);
+        $passenger = Passenger::factory()->create();
         $revision = LocationResource::revision($location);
-        $this->deleteJson('/api/v1/master/locations/'.$location->id, ['revision' => $revision])->assertConflict();
-        $this->putJson('/api/v1/master/locations/'.$location->id, $this->values(['code' => $location->code, 'revision' => $revision]))->assertUnprocessable()->assertJsonValidationErrors('type');
-        $this->assertSame('MESS', $location->fresh()->type);
+        $updated = $this->putJson('/api/v1/master/locations/'.$location->id, $this->values(['code' => $location->code, 'revision' => $revision]))
+            ->assertOk()->assertJsonPath('data.type', 'AST');
+        $this->deleteJson('/api/v1/master/locations/'.$location->id, ['revision' => $updated->json('data.revision')])->assertNoContent();
+        $this->assertModelExists($passenger);
     }
 
-    public function test_location_referenced_by_standards_or_history_remains_protected(): void
+    public function test_location_referenced_by_attendance_history_remains_protected(): void
     {
         $this->seed(ScenarioSeeder::class);
         $this->actingAs(User::where('role', 'it')->firstOrFail());
@@ -207,6 +204,6 @@ class LocationMasterTest extends TestCase
 
     public function test_it_uses_dedicated_location_forms_and_existing_map_controls(): void
     {
-        $this->actingAs(User::factory()->it()->create())->get('/admin/it/locations/create')->assertOk()->assertSee('id="location-map"', false)->assertSee('name="clock_in_time"', false)->assertDontSee('name="driver_id"', false)->assertDontSee('name="is_active"', false);
+        $this->actingAs(User::factory()->it()->create())->get('/admin/it/locations/create')->assertOk()->assertSee('id="location-map"', false)->assertSee('name="radius_meters"', false)->assertDontSee('name="clock_in_time"', false)->assertDontSee('name="return_late_tolerance_minutes"', false)->assertDontSee('name="driver_id"', false)->assertDontSee('name="is_active"', false);
     }
 }

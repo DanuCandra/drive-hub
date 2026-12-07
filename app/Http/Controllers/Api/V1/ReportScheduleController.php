@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\AdminPermissions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\SaveReportScheduleRequest;
 use App\Http\Requests\Api\V1\SendReportTestRequest;
@@ -24,10 +25,14 @@ class ReportScheduleController extends Controller
 
         return $this->response([
             'can_edit' => $request->user()->can('settings.edit'),
-            'can_send_test' => $request->user()->can(['settings.edit', 'reports.view', 'reports.export']),
-            'schedules' => collect(array_keys(self::NAMES))->mapWithKeys(fn (string $frequency): array => [
-                $frequency => $this->data($frequency, $schedules->get($frequency)),
-            ]),
+            'recipient_options' => DB::table('report_recipients')->orderBy('email')->pluck('email')->all(),
+            'schedules' => collect(array_keys(self::NAMES))->mapWithKeys(function (string $frequency) use ($request, $schedules): array {
+                $group = AdminPermissions::reportGroup($frequency);
+
+                return [$frequency => $this->data($frequency, $schedules->get($frequency)) + [
+                    'can_send_test' => $request->user()->can(['settings.test', "$group.view", "$group.export"]),
+                ]];
+            }),
         ]);
     }
 
@@ -48,16 +53,18 @@ class ReportScheduleController extends Controller
                 'is_enabled' => $request->boolean('is_enabled'), 'updated_at' => $time,
                 'updated_by_user_id' => $request->user()->id,
             ];
-            if ($frequency === 'monthly' && isset($input['period_mode'])) {
-                $values['period_from_month'] = $custom ? $input['period_from_month'].'-01' : null;
-                $values['period_to_month'] = $custom ? $input['period_to_month'].'-01' : null;
+            if ($frequency === 'monthly') {
+                $values['period_start'] = $custom ? $input['period_start'] : null;
+                $values['period_end'] = $custom ? $input['period_end'] : null;
                 $values['send_on_date'] = $custom ? $input['send_on_date'] : null;
             }
             if ($schedule) {
                 $scheduleId = (int) $schedule->id;
-                if ($before['send_time'] !== $input['send_time']) {
+                $timing = array_intersect_key($values, array_flip(['day_of_month', 'period_start', 'period_end', 'send_on_date']))
+                    + ['send_time' => $input['send_time']];
+                if (array_intersect_key($before, $timing) != $timing) {
                     $values['send_time_version'] = (int) $schedule->send_time_version + 1;
-                    $reports->cancelPendingForTimeChange($scheduleId, $time);
+                    $reports->cancelPendingForScheduleChange($scheduleId, $time);
                 }
                 DB::table('report_schedules')->where('id', $scheduleId)->update($values);
             } else {
@@ -88,7 +95,7 @@ class ReportScheduleController extends Controller
             unset($auditAfter['revision']);
             AuditLog::create([
                 'actor_user_id' => $request->user()->id, 'actor_role' => $request->user()->role,
-                'action' => 'report_schedule.updated', 'subject_type' => 'report_schedule', 'subject_id' => null,
+                'action' => 'report_schedule.updated', 'subject_type' => 'report_schedule', 'subject_id' => $scheduleId,
                 'before_values' => $before, 'after_values' => $auditAfter,
                 'occurred_at' => now('UTC'), 'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(),
             ]);
@@ -151,9 +158,9 @@ class ReportScheduleController extends Controller
         ];
         if ($frequency === 'monthly') {
             $data += [
-                'period_mode' => isset($schedule->period_from_month) ? 'custom' : 'previous',
-                'period_from_month' => isset($schedule->period_from_month) ? substr($schedule->period_from_month, 0, 7) : null,
-                'period_to_month' => isset($schedule->period_to_month) ? substr($schedule->period_to_month, 0, 7) : null,
+                'period_mode' => isset($schedule->period_start) ? 'custom' : 'previous',
+                'period_start' => isset($schedule->period_start) ? substr($schedule->period_start, 0, 10) : null,
+                'period_end' => isset($schedule->period_end) ? substr($schedule->period_end, 0, 10) : null,
                 'send_on_date' => isset($schedule->send_on_date) ? substr($schedule->send_on_date, 0, 10) : null,
             ];
         }

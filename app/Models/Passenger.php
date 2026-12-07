@@ -7,10 +7,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['user_id', 'default_driver_id', 'default_origin_type', 'mess_location_id', 'pickup_time'])]
+#[Fillable(['user_id', 'default_driver_id'])]
 class Passenger extends Model
 {
     /** @use HasFactory<PassengerFactory> */
@@ -24,7 +22,6 @@ class Passenger extends Model
         return [
             'user_id' => 'integer',
             'default_driver_id' => 'integer',
-            'mess_location_id' => 'integer',
             'created_at' => UtcDateTimeCast::class,
             'updated_at' => UtcDateTimeCast::class,
         ];
@@ -40,23 +37,5 @@ class Passenger extends Model
     public function defaultDriver(): BelongsTo
     {
         return $this->belongsTo(Driver::class, 'default_driver_id');
-    }
-
-    /** @return BelongsTo<Location, $this> */
-    public function messLocation(): BelongsTo
-    {
-        return $this->belongsTo(Location::class, 'mess_location_id');
-    }
-
-    /** @return HasOne<ServiceStandard, $this> */
-    public function serviceStandard(): HasOne
-    {
-        return $this->hasOne(ServiceStandard::class, 'passenger_id');
-    }
-
-    /** @return HasMany<WorkSessionService, $this> */
-    public function services(): HasMany
-    {
-        return $this->hasMany(WorkSessionService::class, 'passenger_id');
     }
 }

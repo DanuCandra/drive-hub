@@ -12,6 +12,7 @@ use Database\Seeders\DevelopmentSeeder;
 use Database\Seeders\ScenarioSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -40,7 +41,7 @@ class AdminOverviewTest extends TestCase
     /** @return array<string, array{string}> */
     public static function refusedRoles(): array
     {
-        return ['Driver' => ['driver'], 'User' => ['user'], 'GA without permission' => ['ga']];
+        return ['Driver' => ['driver'], 'User' => ['user'], 'Security' => ['security'], 'GA without permission' => ['ga']];
     }
 
     public function test_summary_reports_an_empty_database_without_inventing_operational_activity(): void
@@ -49,10 +50,10 @@ class AdminOverviewTest extends TestCase
         $response = $this->actingAs(User::factory()->it()->create())->getJson('/api/v1/admin/overview')
             ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPaths([
-                'data.drivers' => 0, 'data.users' => 0, 'data.vehicles' => 0, 'data.locations' => 0,
+                'data.drivers' => 0, 'data.active_drivers' => 0, 'data.users' => 0, 'data.vehicles' => 0, 'data.locations' => 0,
                 'data.updated_at' => now('UTC')->toIso8601String(),
-                'data.operations.working' => 0, 'data.operations.completed_today' => 0,
-                'data.operations.attention_total' => 0, 'data.operations.attention_items' => [],
+                'data.operations.open_sessions' => ['total' => 0, 'working' => 0, 'waiting_user' => 0, 'waiting_security' => 0, 'previous_days' => 0],
+                'data.operations.completed_today' => 0, 'data.operations.work_minutes' => 0,
                 'data.operations.days.0.date' => '2026-11-24',
                 'data.operations.days.6.date' => '2026-11-30',
             ])->assertJsonCount(7, 'data.operations.days');
@@ -63,15 +64,15 @@ class AdminOverviewTest extends TestCase
     {
         $this->seed(DevelopmentSeeder::class);
         $this->actingAs(User::query()->where('nik', 'GA001')->sole())->getJson('/api/v1/admin/overview')
-            ->assertOk()->assertJsonPath('data.drivers', 15)->assertJsonPath('data.users', 22)
+            ->assertOk()->assertJsonPath('data.drivers', 15)->assertJsonPath('data.active_drivers', 15)->assertJsonPath('data.users', 8)
             ->assertJsonPath('data.vehicles', 16)->assertJsonPath('data.locations', 7)
             ->assertJsonMissingPath('data.services')->assertDontSee('password')->assertDontSee('Omura');
-        Driver::factory()->create(['default_vehicle_id' => null]);
+        Driver::factory()->for(User::factory()->driver()->inactive(), 'user')->create(['default_vehicle_id' => null]);
         Passenger::factory()->create();
         Vehicle::factory()->create();
         Location::factory()->create();
         $this->getJson('/api/v1/admin/overview?role=it&drivers=999')->assertOk()
-            ->assertJsonPath('data.drivers', 16)->assertJsonPath('data.users', 23)
+            ->assertJsonPath('data.drivers', 16)->assertJsonPath('data.active_drivers', 15)->assertJsonPath('data.users', 9)
             ->assertJsonPath('data.vehicles', 17)->assertJsonPath('data.locations', 8);
         $this->assertDatabaseCount('work_sessions', 0);
     }
@@ -98,45 +99,56 @@ class AdminOverviewTest extends TestCase
     {
         $this->travelTo('2026-11-30 23:30:00 Asia/Jakarta');
         WorkSession::factory()->create([
-            'service_date' => '2026-11-30', 'status' => 'completed',
-            'calculated_duration_minutes' => 240, 'recognized_duration_minutes' => 270,
+            'service_date' => '2026-11-30', 'recognized_start_at' => '2026-11-30 04:00:00',
+            'recognized_end_at' => '2026-11-30 08:30:00', 'recognized_duration_minutes' => 270,
         ]);
-        WorkSession::factory()->create(['service_date' => '2026-11-30', 'status' => 'completed', 'recognized_duration_minutes' => 450]);
-        WorkSession::factory()->create(['service_date' => '2026-11-29', 'status' => 'open', 'recognized_duration_minutes' => 120]);
-        WorkSession::factory()->create(['service_date' => '2026-11-30', 'status' => 'cancelled', 'recognized_duration_minutes' => 90]);
-        WorkSession::factory()->create(['service_date' => '2026-11-23', 'status' => 'completed', 'recognized_duration_minutes' => 60]);
+        WorkSession::factory()->create([
+            'service_date' => '2026-11-30', 'recognized_start_at' => '2026-11-30 04:00:00',
+            'recognized_end_at' => '2026-11-30 11:30:00', 'recognized_duration_minutes' => 450,
+        ]);
+        WorkSession::factory()->create(['service_date' => '2026-11-29', 'recognized_start_at' => '2026-11-29 00:00:00']);
+        WorkSession::factory()->create([
+            'service_date' => '2026-11-29', 'recognized_start_at' => '2026-11-29 16:00:00',
+            'recognized_end_at' => '2026-11-29 17:10:00', 'recognized_duration_minutes' => 70,
+        ]);
+        WorkSession::factory()->create([
+            'service_date' => '2026-11-23', 'recognized_start_at' => '2026-11-23 04:00:00',
+            'recognized_end_at' => '2026-11-23 05:00:00', 'recognized_duration_minutes' => 60,
+        ]);
 
         $this->actingAs(User::factory()->it()->create())->getJson('/api/v1/admin/overview')->assertOk()
             ->assertJsonPath('data.operations.completed_today', 2)
-            ->assertJsonPath('data.operations.days.0', ['date' => '2026-11-24', 'minutes' => null])
-            ->assertJsonPath('data.operations.days.5', ['date' => '2026-11-29', 'minutes' => null])
-            ->assertJsonPath('data.operations.days.6', ['date' => '2026-11-30', 'minutes' => 720]);
+            ->assertJsonPath('data.operations.work_minutes', 790)
+            ->assertJsonPath('data.operations.days.0', ['date' => '2026-11-24', 'started' => 0, 'completed' => 0, 'minutes' => null])
+            ->assertJsonPath('data.operations.days.5', ['date' => '2026-11-29', 'started' => 2, 'completed' => 1, 'minutes' => 70])
+            ->assertJsonPath('data.operations.days.6', ['date' => '2026-11-30', 'started' => 2, 'completed' => 2, 'minutes' => 720]);
     }
 
-    public function test_reviewed_return_leaves_the_queue_and_pending_early_attendance_remains(): void
+    public function test_open_sessions_include_older_dates_and_only_the_current_return_selection(): void
     {
         $this->travelTo('2026-11-30 12:00:00 Asia/Jakarta');
         $this->seed(ScenarioSeeder::class);
-        $this->actingAs(User::query()->where('nik', 'IT001')->sole());
-        $lateSession = (string) DB::table('work_sessions')->where('driver_id', User::query()->where('nik', 'DRV004')->sole()->driver->id)->sole()->id;
-        $detail = $this->getJson('/api/v1/admin/attendance/'.$lateSession)->assertOk();
-        $before = $this->getJson('/api/v1/admin/overview')->assertOk()
-            ->assertJsonPath('data.operations.working', 1)
-            ->assertJsonPath('data.operations.early_pending', 1)
-            ->json('data.operations');
-        $late = collect($before['attention_items'])->firstWhere('id', $lateSession);
-        $this->assertSame('late', $late['return_comparison']['status']);
-        $this->assertArrayNotHasKey('latitude', $late['return_comparison']);
-        $this->postJson('/api/v1/admin/attendance/'.$lateSession.'/reviews', [
-            'action' => 'accepted_as_reasonable',
-            'revision' => $detail->json('data.review_actions.revision'),
-        ])->assertCreated();
+        WorkSession::factory()->create([
+            'service_date' => '2026-11-10', 'recognized_start_at' => '2026-11-10 01:00:00',
+        ]);
+        $driver = User::query()->where('nik', 'DRV012')->sole()->driver;
+        $session = $driver->workSessions()->sole();
+        $current = DB::table('return_assignments')->where('work_session_id', $session->id)->sole();
+        $superseded = (array) $current;
+        unset($superseded['id']);
+        DB::table('return_assignments')->insert(array_replace($superseded, [
+            'destination_type' => 'AST',
+            'passenger_id' => null,
+            'idempotency_key' => Str::uuid()->toString(),
+            'selected_at' => '2026-11-29 10:00:00',
+            'superseded_at' => $current->selected_at,
+        ]));
 
-        $after = $this->getJson('/api/v1/admin/overview')->assertOk()
-            ->assertJsonPath('data.operations.early_pending', 1)
-            ->assertJsonPath('data.operations.return_attention', $before['return_attention'] - 1)
-            ->json('data.operations');
-        $this->assertNotContains($lateSession, array_column($after['attention_items'], 'id'));
+        $this->actingAs(User::query()->where('nik', 'IT001')->sole())->getJson('/api/v1/admin/overview')->assertOk()
+            ->assertJsonPath('data.operations.open_sessions', [
+                'total' => 4, 'working' => 2, 'waiting_user' => 1, 'waiting_security' => 1, 'previous_days' => 4,
+            ])->assertJsonPath('data.operations.days.5.started', 3)
+            ->assertJsonMissingPath('data.operations.open_sessions.driver');
     }
 
     public function test_ga_with_only_dashboard_permission_has_no_attendance_data_or_links(): void
@@ -147,6 +159,7 @@ class AdminOverviewTest extends TestCase
 
         $this->getJson('/api/v1/admin/overview')->assertOk()->assertJsonPath('data.operations', null);
         $this->get('/admin/ga')->assertOk()
-            ->assertDontSee('overview-attention-table')->assertDontSee('overview-work-chart');
+            ->assertSee('id="admin-summary"', false)
+            ->assertDontSee('data-summary-operations', false)->assertDontSee('weeklyEarningReports')->assertDontSee('Lihat sesi');
     }
 }

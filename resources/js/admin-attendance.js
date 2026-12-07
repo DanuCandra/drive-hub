@@ -1,5 +1,4 @@
 import { http, apiErrors, apiMessage } from './services/http';
-import { comparisonBadge } from './admin-return-comparison';
 import {
     templateTableLayout,
     templateTableResponsive,
@@ -14,17 +13,11 @@ export async function initializeAttendance() {
     const form = document.getElementById('attendance-filters');
     const from = document.getElementById('attendance-from');
     const to = document.getElementById('attendance-to');
-    const driver = document.getElementById('attendance-driver');
     const status = document.getElementById('attendance-status');
-    const earlyStatus = document.getElementById('attendance-early-status');
-    const defaults = { from: from.value, to: to.value };
-    const readFilters = () => ({
-        date_from: from.value,
-        date_to: to.value,
-        driver_id: driver.value,
-        status: status.value,
-        early_status: earlyStatus.value,
-    });
+    const destination = document.getElementById('attendance-destination');
+    const lookupFields = [...form.querySelectorAll('[data-options-url]')];
+    const readFilters = () => Object.fromEntries(new FormData(form));
+    const defaults = readFilters();
     let filters = readFilters();
     let request = null,
         table,
@@ -53,44 +46,46 @@ export async function initializeAttendance() {
         root.querySelector('.card-datatable').classList.toggle('d-none', value === 'error');
         root.querySelector('tbody').style.visibility = value === 'loading' ? 'hidden' : '';
     }
-    $(driver).select2({
-        placeholder: 'Semua Driver',
-        allowClear: true,
-        width: '100%',
-        maximumInputLength: 100,
-        ajax: {
-            delay: 250,
-            data: (params) => ({ q: params.term ?? '', page: params.page ?? 1 }),
-            transport: (params, success, failure) => {
-                const controller = new AbortController();
-                http.get(root.dataset.driversUrl, {
-                    params: params.data,
-                    signal: controller.signal,
-                })
-                    .then(({ data }) => {
-                        message('attendance-options-error', '');
-                        success(data);
+    for (const field of lookupFields) {
+        $(field).select2({
+            placeholder: field.options[0].text,
+            allowClear: true,
+            width: '100%',
+            maximumInputLength: 100,
+            ajax: {
+                delay: 250,
+                data: (params) => ({ q: params.term ?? '', page: params.page ?? 1 }),
+                transport: (params, success, failure) => {
+                    const controller = new AbortController();
+                    http.get(field.dataset.optionsUrl, {
+                        params: params.data,
+                        signal: controller.signal,
                     })
-                    .catch((error) => {
-                        if (controller.signal.aborted) return;
-                        message('attendance-options-error', apiMessage(error));
-                        failure(error);
-                    });
-                return { abort: () => controller.abort() };
+                        .then(({ data }) => {
+                            message('attendance-options-error', '');
+                            success(data);
+                        })
+                        .catch((error) => {
+                            if (controller.signal.aborted) return;
+                            message('attendance-options-error', apiMessage(error));
+                            failure(error);
+                        });
+                    return { abort: () => controller.abort() };
+                },
+                processResults: (response) => ({
+                    results: response.data,
+                    pagination: { more: response.meta.has_more },
+                }),
             },
-            processResults: (response) => ({
-                results: response.data,
-                pagination: { more: response.meta.has_more },
-            }),
-        },
-        language: {
-            searching: () => 'Mencari…',
-            loadingMore: () => 'Memuat…',
-            noResults: () => 'Driver tidak ditemukan.',
-            errorLoading: () => 'Driver belum dapat dimuat.',
-            inputTooLong: () => 'Pencarian maksimal 100 karakter.',
-        },
-    });
+            language: {
+                searching: () => 'Mencari…',
+                loadingMore: () => 'Memuat…',
+                noResults: () => 'Data tidak ditemukan.',
+                errorLoading: () => 'Pilihan belum dapat dimuat.',
+                inputTooLong: () => 'Pencarian maksimal 100 karakter.',
+            },
+        });
+    }
     const localDate = (value) =>
         new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date(value));
     const date = (value) =>
@@ -118,14 +113,7 @@ export async function initializeAttendance() {
         const effective = phase === 'in' ? row.start_at : row.end_at;
         const actual = phase === 'in' ? row.clock_in_at : row.clock_out_at;
         const officialLocation = phase === 'in' ? row.clock_in_location : row.clock_out_location;
-        const locationStatus =
-            phase === 'in' ? row.clock_in_location_status : row.clock_out_location_status;
-        const location =
-            officialLocation ??
-            {
-                outside: 'Di luar radius',
-                uncertain: 'GPS belum akurat',
-            }[locationStatus];
+        const location = officialLocation;
         const recognizedTime = time(effective, row.service_date);
         const actualTime = time(actual, row.service_date);
         return `<div class="d-flex flex-column"><span class="text-heading fw-medium">${recognizedTime}</span>${location ? `<small>${escape(location)}</small>` : ''}${actual && actualTime !== recognizedTime ? `<small class="text-body-secondary">Tercatat ${actualTime}</small>` : ''}</div>`;
@@ -142,26 +130,40 @@ export async function initializeAttendance() {
             state.attendance = {
                 scope: root.dataset.stateScope,
                 filters,
-                driverLabel: driver.selectedOptions[0]?.textContent,
+                optionLabels: Object.fromEntries(
+                    lookupFields.map((field) => [
+                        field.name,
+                        field.selectedOptions[0]?.textContent,
+                    ]),
+                ),
             };
         },
         stateLoadParams: (_settings, state) => {
             const saved = state.attendance;
             if (saved?.scope !== root.dataset.stateScope || !saved.filters) return false;
+            if (!state.columns?.some((column) => column.name === 'vehicle')) {
+                state.order = [[1, 'desc']];
+            }
             from.value = saved.filters.date_from;
             to.value = saved.filters.date_to;
             to.min = from.value;
             if (!form.checkValidity()) {
-                from.value = defaults.from;
-                to.value = defaults.to;
-                to.min = defaults.from;
+                from.value = defaults.date_from;
+                to.value = defaults.date_to;
+                to.min = defaults.date_from;
                 return false;
             }
-            status.value = saved.filters.status;
-            earlyStatus.value = saved.filters.early_status;
-            if (saved.filters.driver_id && saved.driverLabel) {
-                driver.add(new Option(saved.driverLabel, saved.filters.driver_id, false, true));
-                $(driver).trigger('change.select2');
+            status.value = saved.filters.status ?? '';
+            destination.value = saved.filters.destination ?? '';
+            for (const field of lookupFields) {
+                const value = saved.filters[field.name];
+                const label =
+                    saved.optionLabels?.[field.name] ??
+                    (field.name === 'driver_id' ? saved.driverLabel : null);
+                if (value && label) {
+                    field.add(new Option(label, value, false, true));
+                    $(field).trigger('change.select2');
+                }
             }
             filters = readFilters();
         },
@@ -179,17 +181,7 @@ export async function initializeAttendance() {
                         q: query.search.value,
                         page: Math.floor(query.start / query.length) + 1,
                         per_page: query.length,
-                        sort:
-                            [
-                                'service_date',
-                                'service_date',
-                                'driver',
-                                'start_at',
-                                'end_at',
-                                'duration_minutes',
-                                'service_date',
-                                'status',
-                            ][query.order[0]?.column] ?? 'service_date',
+                        sort: query.columns[query.order[0]?.column]?.name || 'service_date',
                         direction: query.order[0]?.dir ?? 'desc',
                     },
                 });
@@ -224,6 +216,7 @@ export async function initializeAttendance() {
             templateTableControl,
             {
                 data: 'service_date',
+                name: 'service_date',
                 className: 'all',
                 render: (value, type) =>
                     type === 'display'
@@ -232,6 +225,7 @@ export async function initializeAttendance() {
             },
             {
                 data: 'driver',
+                name: 'driver',
                 className: 'all',
                 render: (value, type) =>
                     type === 'display'
@@ -239,17 +233,31 @@ export async function initializeAttendance() {
                         : value.name,
             },
             {
+                data: 'vehicle',
+                name: 'vehicle',
+                orderable: false,
+                defaultContent: '',
+                render: (vehicle, type, row) => {
+                    if (type !== 'display') return vehicle?.model ?? '';
+                    if (!vehicle) return '—';
+                    return `<div class="d-flex flex-column"><span class="text-heading">${escape(vehicle.model || '—')}</span><small>${escape(vehicle.plate_number)}</small>${row.destination ? `<span class="badge bg-label-secondary align-self-start mt-1">${escape(row.destination)}</span>` : ''}</div>`;
+                },
+            },
+            {
                 data: 'start_at',
+                name: 'start_at',
                 render: (value, type, row) =>
                     type === 'display' ? attendanceTime(row, 'in') : value,
             },
             {
                 data: 'end_at',
+                name: 'end_at',
                 render: (value, type, row) =>
                     type === 'display' ? attendanceTime(row, 'out') : value,
             },
             {
                 data: 'duration_minutes',
+                name: 'duration_minutes',
                 className: 'all',
                 render: (value, type) =>
                     type === 'display'
@@ -259,24 +267,17 @@ export async function initializeAttendance() {
                         : value,
             },
             {
-                data: 'return_comparison',
-                orderable: false,
-                responsivePriority: 2,
-                render: (value, type) =>
-                    type === 'display' ? comparisonBadge(value) : value.status,
-            },
-            {
                 data: 'status',
+                name: 'status',
                 responsivePriority: 2,
-                render: (value, type, row) => {
+                render: (value, type) => {
                     const labels = {
-                        open: ['warning', 'Berjalan'],
+                        open: ['warning', 'Belum Clock Out'],
                         completed: ['success', 'Selesai'],
-                        cancelled: ['secondary', 'Dibatalkan'],
                     };
                     const [tone, label] = labels[value] ?? ['secondary', value];
                     return type === 'display'
-                        ? `<span class="badge bg-label-${tone}">${escape(label)}</span>${row.early_status === 'pending' ? '<small class="d-block text-warning mt-1">Absen awal · Menunggu</small>' : ''}`
+                        ? `<span class="badge bg-label-${tone}">${escape(label)}</span>`
                         : label;
                 },
             },
@@ -292,7 +293,7 @@ export async function initializeAttendance() {
             },
         ],
         responsive: templateTableResponsive((row) => row.driver.name),
-        layout: templateTableLayout('Cari Driver / NIK', [
+        layout: templateTableLayout('Cari Driver, pelat, atau lokasi', [
             {
                 text: '<i class="icon-base ti tabler-refresh icon-xs me-2"></i>Perbarui',
                 className: 'btn btn-label-secondary',
@@ -318,14 +319,11 @@ export async function initializeAttendance() {
         event.preventDefault();
         apply();
     });
-    [from, to, status, earlyStatus].forEach((element) => element.addEventListener('change', apply));
-    $(driver).on('change', apply);
+    [from, to, status, destination].forEach((element) => element.addEventListener('change', apply));
+    $(lookupFields).on('change', apply);
     document.getElementById('attendance-reset').addEventListener('click', () => {
-        from.value = defaults.from;
-        to.value = defaults.to;
-        status.value = '';
-        earlyStatus.value = '';
-        $(driver).val(null).trigger('change.select2');
+        form.reset();
+        $(lookupFields).val('').trigger('change.select2');
         table.search('');
         apply();
     });

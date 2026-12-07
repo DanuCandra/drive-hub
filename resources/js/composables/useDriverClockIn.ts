@@ -1,223 +1,196 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useAuthStore } from '@/stores/auth';
-import { http, apiErrors, apiMessage } from '@/services/http';
-import { gpsMessages, GpsReadError, readGps, type LocationCheck } from '@/lib/gps';
-import { checkAttendanceLocation } from '@/services/attendance-location';
-import type { ApiResponse } from '@/types/api';
 import axios from 'axios';
-import { createUuid } from '@/lib/uuid';
+import { computed, onMounted, onScopeDispose, ref } from 'vue';
+import { toast } from 'vue-sonner';
 import type { GpsFix } from '@/lib/gps';
-export function useDriverClockIn({
-    recorded,
-    refresh,
-}: {
-    recorded: (location: string, early: boolean) => void;
-    refresh: () => void;
-}) {
-    const auth = useAuthStore();
-    const status = ref<'idle' | 'gps' | 'checking' | 'ready' | 'error' | 'expired'>('idle');
-    const result = ref<LocationCheck | null>(null);
-    const errorTitle = ref('');
-    const error = ref('');
+import { isAttendanceRetryable } from '@/lib/attendance-sync';
+import { createUuid } from '@/lib/uuid';
+import { usePendingAttendance } from './usePendingAttendance';
+import { useAttendanceLocation } from './useAttendanceLocation';
+import { apiErrors, apiMessage, http } from '@/services/http';
+import type { ApiResponse } from '@/types/api';
+
+interface ClockInSession {
+    id: string;
+    clock_in_at: string;
+    location_name: string | null;
+    active: boolean;
+}
+
+interface ClockInStatus {
+    profile_configured: boolean;
+    session: (ClockInSession & { elapsed_seconds: number; return_started: boolean }) | null;
+    completed_session: {
+        id: string;
+        service_date: string;
+        clock_in_at: string;
+        clock_out_at: string;
+        duration_minutes: number;
+    } | null;
+}
+
+export function useDriverClockIn() {
+    const attendance = ref<ClockInStatus | null>(null);
+    const loading = ref(true);
     const saving = ref(false);
+    const loadError = ref('');
+    const sync = usePendingAttendance<GpsFix & { idempotency_key: string }>('clock-in');
+    const { pending } = sync;
     const saveError = ref('');
-    const earlyOpen = ref(false);
-    const driverNote = ref('');
-    const pendingEarly = ref(false);
-    const pending = ref<(GpsFix & { idempotency_key: string }) | null>(null);
-    const busy = computed(
-        () => status.value === 'gps' || status.value === 'checking' || saving.value,
-    );
-    const canRequestEarly = computed(
-        () => status.value === 'ready' && result.value?.early_clock_in_available === true,
-    );
-    const canClockIn = computed(
-        () =>
-            !busy.value &&
-            (pending.value
-                ? !pendingEarly.value
-                : status.value === 'ready' && result.value?.clock_in_available === true),
-    );
-    const canSubmitEarly = computed(
-        () => !busy.value && (pending.value ? pendingEarly.value : canRequestEarly.value),
-    );
-    const opensAt = computed(() => {
-        const value = result.value?.clock_in_opens_at;
-        return canRequestEarly.value && value
-            ? new Intl.DateTimeFormat('id-ID', {
-                  timeZone: 'Asia/Jakarta',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hourCycle: 'h23',
-              }).format(new Date(value))
-            : null;
-    });
-    const labels = {
-        inside: 'Di lokasi absensi',
-        outside: 'Di luar lokasi absensi',
-        uncertain: 'Lokasi belum pasti',
-        unconfigured: 'Lokasi belum diatur',
-    };
-    let request: AbortController | null = null;
-    let expiry: ReturnType<typeof setTimeout> | undefined;
-    let opening: ReturnType<typeof setTimeout> | undefined;
-    function reset(): void {
+    const {
+        location,
+        canConfirm,
+        checkLocation: verifyLocation,
+        resetLocation,
+        takeFix,
+    } = useAttendanceLocation('/portal/location-check', sync.headers);
+    let request: AbortController | undefined;
+    let statusRequest: AbortSignal | undefined;
+    let refreshTimer: ReturnType<typeof setInterval>;
+
+    function startRequest(): AbortSignal {
         request?.abort();
-        clearTimeout(expiry);
-        clearTimeout(opening);
-        result.value = null;
-        status.value = 'idle';
-        error.value = '';
+        request = new AbortController();
+        return request.signal;
     }
-    watch(
-        () => auth.account?.id,
-        () => {
-            reset();
-            saving.value = false;
-            pending.value = null;
-            saveError.value = '';
-            earlyOpen.value = false;
-            pendingEarly.value = false;
-            driverNote.value = '';
-        },
-        { flush: 'sync' },
-    );
-    async function check(): Promise<void> {
-        if (busy.value || auth.account?.role !== 'driver') return;
-        reset();
-        const owner = auth.account.id;
-        const current = new AbortController();
-        request = current;
-        status.value = 'gps';
+
+    function checkLocation(): void {
+        if (saving.value || pending.value || attendance.value?.session) return;
+        saveError.value = '';
+        void verifyLocation();
+    }
+
+    async function load(background = false): Promise<void> {
+        if (saving.value || (background && (loading.value || pending.value || statusRequest)))
+            return;
+        const signal = startRequest();
+        statusRequest = signal;
+        if (!background) {
+            loading.value = true;
+            loadError.value = '';
+        }
         try {
-            const { checked, remaining } = await checkAttendanceLocation(current.signal, () => {
-                status.value = 'checking';
+            const response = await http.get<ApiResponse<ClockInStatus>>('/portal/clock-in', {
+                signal,
             });
-            if (current.signal.aborted || auth.account?.id !== owner) return;
-            if (remaining <= 0) {
-                status.value = 'expired';
-                return;
-            }
-            result.value = checked;
-            status.value = 'ready';
-            if (checked.clock_in_available) earlyOpen.value = false;
-            if (checked.early_clock_in_available && checked.clock_in_opens_at) {
-                const untilOpening =
-                    Date.parse(checked.clock_in_opens_at) - Date.parse(checked.checked_at);
-                if (untilOpening < remaining) {
-                    opening = setTimeout(() => {
-                        if (status.value !== 'ready' || !result.value) return;
-                        result.value = {
-                            ...result.value,
-                            clock_in_available: true,
-                            early_clock_in_available: false,
-                        };
-                        if (!saving.value && !pending.value) earlyOpen.value = false;
-                    }, untilOpening);
-                }
-            }
-            expiry = setTimeout(() => {
-                result.value = null;
-                status.value = 'expired';
-            }, remaining);
+            if (signal.aborted) return;
+            attendance.value = response.data.data;
+            loadError.value = '';
         } catch (reason) {
-            if (current.signal.aborted || auth.account?.id !== owner) return;
-            if (reason instanceof GpsReadError) {
-                errorTitle.value = gpsMessages[reason.kind].title;
-                error.value = gpsMessages[reason.kind].message;
-            } else {
-                errorTitle.value = 'Lokasi belum dapat diperiksa';
-                error.value = Object.values(apiErrors(reason)).flat()[0] ?? apiMessage(reason);
-            }
-            status.value = 'error';
+            if (!signal.aborted && (!background || !attendance.value))
+                loadError.value = apiMessage(reason);
+        } finally {
+            if (statusRequest === signal) statusRequest = undefined;
+            if (!signal.aborted) loading.value = false;
         }
     }
-    async function clockIn(early = false): Promise<void> {
-        if (!(early ? canSubmitEarly.value : canClockIn.value) || auth.account?.role !== 'driver')
-            return;
-        const owner = auth.account.id;
-        const current = new AbortController();
-        request = current;
+
+    async function clockIn(): Promise<boolean> {
+        if (saving.value) return false;
+        let attempt = sync.restore();
+        if (
+            !attempt &&
+            (loading.value || !attendance.value?.profile_configured || attendance.value.session)
+        )
+            return false;
+        if (!attempt) {
+            const fix = takeFix();
+            if (!fix) return false;
+            attempt = sync.keep({ ...fix, idempotency_key: createUuid() });
+        }
+        const signal = startRequest();
         saving.value = true;
-        if (!pending.value) pendingEarly.value = early;
         saveError.value = '';
+        let refresh = false;
+        let confirmed = false;
         try {
-            if (!pending.value) {
-                const fix = await readGps(
-                    window.isSecureContext,
-                    navigator.geolocation,
-                    current.signal,
-                );
-                if (current.signal.aborted || auth.account?.id !== owner) return;
-                pending.value = {
-                    ...fix,
-                    idempotency_key: createUuid(),
-                    ...(pendingEarly.value ? { driver_note: driverNote.value.trim() || null } : {}),
-                };
-            }
-            await http.get('/auth/csrf-cookie', { signal: current.signal });
-            if (current.signal.aborted || auth.account?.id !== owner) return;
-            const response = await http.post<ApiResponse<{ location: { name: string } }>>(
-                pendingEarly.value ? '/portal/early-clock-in' : '/portal/clock-in',
-                pending.value,
-                { signal: current.signal },
-            );
-            if (current.signal.aborted || auth.account?.id !== owner) return;
-            pending.value = null;
-            recorded(response.data.data.location.name, early);
+            if (!navigator.onLine) return false;
+            await http.get('/auth/csrf-cookie', { signal });
+            await http.post<ApiResponse<ClockInSession>>('/portal/clock-in', attempt, {
+                signal,
+                headers: sync.headers,
+            });
+            if (signal.aborted) return false;
+            sync.clear(attempt);
+            refresh = true;
+            confirmed = true;
+            toast.success('Clock In tercatat.', { id: 'driver-clock-in' });
         } catch (reason) {
-            if (current.signal.aborted || auth.account?.id !== owner) return;
-            if (reason instanceof GpsReadError) {
-                saveError.value = gpsMessages[reason.kind].message;
-            } else {
-                const code = axios.isAxiosError(reason) ? reason.response?.status : undefined;
-                if (code && code >= 400 && code < 500) {
-                    pending.value = null;
-                    result.value = null;
-                    status.value = 'expired';
-                    clearTimeout(opening);
-                    clearTimeout(expiry);
-                }
-                saveError.value = pending.value
-                    ? 'Status absensi belum dapat dipastikan. Kirim ulang untuk memeriksa.'
-                    : (Object.values(apiErrors(reason)).flat()[0] ?? apiMessage(reason));
-                if (code === 409) refresh();
+            if (signal.aborted) return false;
+            const response = axios.isAxiosError<{ data?: { nearest_location_name?: string } }>(
+                reason,
+            )
+                ? reason.response
+                : undefined;
+            const code = response?.status;
+            const retryable = isAttendanceRetryable(code);
+            if (!retryable) sync.clear(attempt);
+            refresh = code === 409 || (!attendance.value && !retryable);
+            const nearest = response?.data?.data?.nearest_location_name;
+            const errors = apiErrors(reason);
+            saveError.value =
+                retryable && !code
+                    ? 'Koneksi terputus.'
+                    : (Object.values(errors).flat()[0] ?? apiMessage(reason));
+            if (!retryable) {
+                location.value = nearest
+                    ? { state: 'error', title: 'Di luar radius', nearest }
+                    : errors.captured_at
+                      ? { state: 'error', title: 'Lokasi perlu diperbarui' }
+                      : {
+                            state: 'error',
+                            title: 'Clock In belum tercatat',
+                            message: saveError.value,
+                        };
+                if (nearest)
+                    saveError.value = `Di luar radius absensi. Lokasi terdekat · ${nearest}`;
+                toast.error(saveError.value, { id: 'driver-clock-in' });
             }
         } finally {
-            if (!current.signal.aborted && auth.account?.id === owner) saving.value = false;
+            if (!signal.aborted) {
+                sync.restore();
+                saving.value = false;
+            }
         }
+        if (refresh && !signal.aborted) void load();
+        return confirmed;
     }
-    function hidden(): void {
-        if (saving.value || pending.value) return;
-        if (document.hidden) reset();
-        else void check();
+
+    function refreshStatus(): void {
+        if (!document.hidden && navigator.onLine) void load(true);
     }
+
+    function reconnect(): void {
+        if (sync.restore()) void clockIn();
+        else refreshStatus();
+    }
+
     onMounted(() => {
-        document.addEventListener('visibilitychange', hidden);
-        if (!document.hidden) void check();
+        void load();
+        refreshTimer = setInterval(() => {
+            if (attendance.value?.session) refreshStatus();
+        }, 20000);
+        document.addEventListener('visibilitychange', refreshStatus);
+        window.addEventListener('online', reconnect);
     });
-    onBeforeUnmount(() => {
-        reset();
-        document.removeEventListener('visibilitychange', hidden);
+    onScopeDispose(() => {
+        request?.abort();
+        clearInterval(refreshTimer);
+        document.removeEventListener('visibilitychange', refreshStatus);
+        window.removeEventListener('online', reconnect);
     });
+
     return {
-        status,
-        result,
-        errorTitle,
-        error,
+        attendance,
+        loading,
         saving,
-        saveError,
-        earlyOpen,
-        driverNote,
-        pendingEarly,
+        loadError,
         pending,
-        busy,
-        canRequestEarly,
-        canClockIn,
-        canSubmitEarly,
-        opensAt,
-        labels,
-        check,
+        saveError,
+        location,
+        canConfirm: computed(() => canConfirm.value && !saving.value && !pending.value),
+        checkLocation,
+        resetLocation,
+        load,
         clockIn,
     };
 }

@@ -17,35 +17,35 @@ class DevelopmentSeeder extends Seeder
         ['nik' => 'SEC001', 'name' => 'Security AST', 'role' => 'security'],
     ];
 
-    /** @var list<array{nik: string, name: string, plate: string, brand: string, model: string}> */
+    /** @var list<array{nik: string, name: string, plate: string, brand: string, model: string, origin: string}> */
     public const array DRIVERS = [
-        ['nik' => 'DRV001', 'name' => 'Anang', 'plate' => 'H 1699 PQ', 'brand' => 'Toyota', 'model' => 'Innova'],
-        ['nik' => 'DRV002', 'name' => 'Widi', 'plate' => 'H 1132 EY', 'brand' => 'Toyota', 'model' => 'Innova'],
-        ['nik' => 'DRV003', 'name' => 'Ghofar', 'plate' => 'H 1391 CW', 'brand' => 'Toyota', 'model' => 'Alphard'],
-        ['nik' => 'DRV004', 'name' => 'Azil', 'plate' => 'H 1706 PQ', 'brand' => 'Toyota', 'model' => 'Innova Reborn'],
-        ['nik' => 'DRV005', 'name' => 'Darto', 'plate' => 'H 1545 VY', 'brand' => 'Toyota', 'model' => 'Innova Reborn'],
-        ['nik' => 'DRV006', 'name' => 'Dirman', 'plate' => 'H 1002 UQ', 'brand' => 'Toyota', 'model' => 'Innova Reborn'],
-        ['nik' => 'DRV007', 'name' => 'Ayub', 'plate' => 'H 1455 UQ', 'brand' => 'Toyota', 'model' => 'Innova Reborn'],
-        ['nik' => 'DRV008', 'name' => 'Andhorin / Nur', 'plate' => 'H 1185 HY', 'brand' => 'Suzuki', 'model' => 'Ertiga Hybrid'],
-        ['nik' => 'DRV009', 'name' => 'Anton', 'plate' => 'H 1187 HY', 'brand' => 'Suzuki', 'model' => 'Ertiga Hybrid'],
-        ['nik' => 'DRV010', 'name' => 'Indra', 'plate' => 'H 1275 CY', 'brand' => 'Toyota', 'model' => 'Innova Hybrid'],
-        ['nik' => 'DRV011', 'name' => 'Sidik', 'plate' => 'H 1003 VY', 'brand' => 'Toyota', 'model' => 'Innova Hybrid'],
-        ['nik' => 'DRV012', 'name' => 'Bhe', 'plate' => 'H 1213 DY', 'brand' => 'Toyota', 'model' => 'Innova Hybrid'],
-        ['nik' => 'DRV013', 'name' => 'Putra', 'plate' => 'H 1026 WX', 'brand' => 'Toyota', 'model' => 'Innova Hybrid'],
-        ['nik' => 'DRV014', 'name' => 'Mony', 'plate' => 'H 1027 WX', 'brand' => 'Toyota', 'model' => 'Innova Hybrid'],
-        ['nik' => 'DRV015', 'name' => 'Samuri', 'plate' => 'H 1231 WX', 'brand' => 'BYD', 'model' => 'EV'],
+        ['nik' => 'DRV001', 'name' => 'Anang', 'plate' => 'H 1699 PQ', 'brand' => 'Toyota', 'model' => 'Innova', 'origin' => 'AST'],
+        ['nik' => 'DRV002', 'name' => 'Widi', 'plate' => 'H 1132 EY', 'brand' => 'Toyota', 'model' => 'Innova', 'origin' => 'AST'],
+        ['nik' => 'DRV003', 'name' => 'Ghofar', 'plate' => 'H 1391 CW', 'brand' => 'Toyota', 'model' => 'Alphard', 'origin' => 'MESS'],
+        ['nik' => 'DRV004', 'name' => 'Azil', 'plate' => 'H 1706 PQ', 'brand' => 'Toyota', 'model' => 'Innova Reborn', 'origin' => 'AST'],
+        ['nik' => 'DRV005', 'name' => 'Darto', 'plate' => 'H 1545 VY', 'brand' => 'Toyota', 'model' => 'Innova Reborn', 'origin' => 'MESS'],
+        ['nik' => 'DRV006', 'name' => 'Dirman', 'plate' => 'H 1002 UQ', 'brand' => 'Toyota', 'model' => 'Innova Reborn', 'origin' => 'AST'],
+        ['nik' => 'DRV007', 'name' => 'Ayub', 'plate' => 'H 1455 UQ', 'brand' => 'Toyota', 'model' => 'Innova Reborn', 'origin' => 'AST'],
+        ['nik' => 'DRV008', 'name' => 'Andhorin / Nur', 'plate' => 'H 1185 HY', 'brand' => 'Suzuki', 'model' => 'Ertiga Hybrid', 'origin' => 'AST'],
+        ['nik' => 'DRV009', 'name' => 'Anton', 'plate' => 'H 1187 HY', 'brand' => 'Suzuki', 'model' => 'Ertiga Hybrid', 'origin' => 'AST'],
+        ['nik' => 'DRV010', 'name' => 'Indra', 'plate' => 'H 1275 CY', 'brand' => 'Toyota', 'model' => 'Innova Hybrid', 'origin' => 'MESS'],
+        ['nik' => 'DRV011', 'name' => 'Sidik', 'plate' => 'H 1003 VY', 'brand' => 'Toyota', 'model' => 'Innova Hybrid', 'origin' => 'MESS'],
+        ['nik' => 'DRV012', 'name' => 'Bhe', 'plate' => 'H 1213 DY', 'brand' => 'Toyota', 'model' => 'Innova Hybrid', 'origin' => 'MESS'],
+        ['nik' => 'DRV013', 'name' => 'Putra', 'plate' => 'H 1026 WX', 'brand' => 'Toyota', 'model' => 'Innova Hybrid', 'origin' => 'AST'],
+        ['nik' => 'DRV014', 'name' => 'Mony', 'plate' => 'H 1027 WX', 'brand' => 'Toyota', 'model' => 'Innova Hybrid', 'origin' => 'AST'],
+        ['nik' => 'DRV015', 'name' => 'Samuri', 'plate' => 'H 1231 WX', 'brand' => 'BYD', 'model' => 'EV', 'origin' => 'AST'],
     ];
 
     /** @var list<array{nik: string, name: string, driver: string, mess: string}> */
     public const array PASSENGERS = [
-        ['nik' => 'USR005', 'name' => 'Mr Harada', 'driver' => 'DRV003', 'mess' => 'MESS-HARADA'],
-        ['nik' => 'USR008', 'name' => 'Mr Khoo', 'driver' => 'DRV005', 'mess' => 'MESS-KHOO'],
-        ['nik' => 'USR009', 'name' => 'Mr Tan', 'driver' => 'DRV005', 'mess' => 'MESS-KHOO'],
-        ['nik' => 'USR015', 'name' => 'Mr Ito', 'driver' => 'DRV010', 'mess' => 'MESS-ITO'],
-        ['nik' => 'USR016', 'name' => 'Mr Fujii', 'driver' => 'DRV010', 'mess' => 'MESS-ITO'],
-        ['nik' => 'USR017', 'name' => 'Mr Takaishi', 'driver' => 'DRV010', 'mess' => 'MESS-ITO'],
-        ['nik' => 'USR018', 'name' => 'Mr Hibino & Family', 'driver' => 'DRV011', 'mess' => 'MESS-HIBINO'],
-        ['nik' => 'USR019', 'name' => 'Mr Omura & Family', 'driver' => 'DRV012', 'mess' => 'MESS-OMURA'],
+        ['nik' => 'USR005', 'name' => 'Mr Harada', 'driver' => 'DRV003'],
+        ['nik' => 'USR008', 'name' => 'Mr Khoo', 'driver' => 'DRV005'],
+        ['nik' => 'USR009', 'name' => 'Mr Tan', 'driver' => 'DRV005'],
+        ['nik' => 'USR015', 'name' => 'Mr Ito', 'driver' => 'DRV010'],
+        ['nik' => 'USR016', 'name' => 'Mr Fujii', 'driver' => 'DRV010'],
+        ['nik' => 'USR017', 'name' => 'Mr Takaishi', 'driver' => 'DRV010'],
+        ['nik' => 'USR018', 'name' => 'Mr Hibino & Family', 'driver' => 'DRV011'],
+        ['nik' => 'USR019', 'name' => 'Mr Omura & Family', 'driver' => 'DRV012'],
     ];
 
     public static function ensureAllowed(): void

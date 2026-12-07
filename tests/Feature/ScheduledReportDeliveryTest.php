@@ -34,7 +34,7 @@ class ScheduledReportDeliveryTest extends TestCase
     }
 
     #[TestWith(['daily', []])]
-    #[TestWith(['monthly', ['period_mode' => 'custom', 'period_from_month' => '2026-11', 'period_to_month' => '2026-11', 'send_on_date' => '2026-12-04']])]
+    #[TestWith(['monthly', ['period_mode' => 'custom', 'period_start' => '2026-11-05', 'period_end' => '2026-11-22', 'send_on_date' => '2026-12-04']])]
     public function test_rescheduling_a_sent_report_sends_once_at_the_new_time(string $frequency, array $fields): void
     {
         Storage::fake('local');

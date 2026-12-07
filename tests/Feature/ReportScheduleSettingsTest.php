@@ -58,6 +58,7 @@ class ReportScheduleSettingsTest extends TestCase
         ]))->assertOk()->assertJsonPath('data.recipients', []);
 
         $this->getJson(self::URL)->assertOk()->assertJsonPaths([
+            'data.recipient_options' => ['office@example.test', 'shift@example.test'],
             'data.schedules.daily.recipients' => [], 'data.schedules.daily.is_enabled' => false,
             'data.schedules.monthly.recipients' => ['office@example.test'], 'data.schedules.monthly.is_enabled' => true,
         ]);

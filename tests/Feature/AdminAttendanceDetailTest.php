@@ -2,8 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Models\Driver;
+use App\Models\AttendanceRevision;
 use App\Models\User;
+use App\Models\WorkSession;
 use Database\Seeders\ScenarioSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,7 @@ class AdminAttendanceDetailTest extends TestCase
     {
         $url = '/api/v1/admin/attendance/999999';
         $this->getJson($url)->assertUnauthorized();
-        foreach (['driver', 'user', 'ga'] as $role) {
+        foreach (['driver', 'user', 'security', 'ga'] as $role) {
             $this->flushSession();
             $this->actingAs(User::factory()->create(['role' => $role]));
             $this->getJson($url)->assertForbidden();
@@ -54,31 +55,40 @@ class AdminAttendanceDetailTest extends TestCase
         $this->putJson('/api/v1/admin/attendance/999999', [])->assertMethodNotAllowed();
     }
 
-    public function test_complete_detail_contains_six_distinct_events_and_separates_actual_and_recognized_time(): void
+    public function test_ast_detail_contains_ordered_events_and_distinguishes_device_and_master_coordinates(): void
     {
         $id = $this->seededRecord('DRV001');
         $this->actingAs(User::where('nik', 'IT001')->firstOrFail());
         $eventsBefore = DB::table('attendance_events')->get()->toArray();
-        $servicesBefore = DB::table('service_events')->get()->toArray();
+        $assignmentsBefore = DB::table('return_assignments')->get()->toArray();
+        $recorded = DB::table('attendance_events')->where('work_session_id', $id)->get()->keyBy('event_type');
         $sessionBefore = DB::table('work_sessions')->find($id);
         $auditCount = DB::table('audit_logs')->count();
         $this->get('/admin/it/attendance/'.$id)->assertOk()->assertViewIs('admin.workspace')
-            ->assertSee('id="admin-attendance-detail"', false)->assertSee('Riwayat aktivitas')->assertSee('btn btn-outline-primary', false)
+            ->assertSee('id="admin-attendance-detail"', false)->assertSee('Riwayat aktivitas')->assertSee('Peta absensi')->assertSee('btn btn-outline-primary', false)
             ->assertDontSee('id="app"', false);
         $response = $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
-            ->assertJsonPath('data.driver.nik', 'DRV001')->assertJsonPath('data.service_date', '2026-11-29')
-            ->assertJsonCount(6, 'data.timeline')->assertJsonCount(2, 'data.services')->assertJsonCount(0, 'data.notes')->assertJsonCount(0, 'data.revisions')
-            ->assertJsonPath('data.times.actual.start_at', '2026-11-28T22:15:00.000000Z')
-            ->assertJsonPath('data.times.calculated.start_at', '2026-11-28T22:30:00.000000Z')
-            ->assertJsonPath('data.times.recognized.start_at', '2026-11-28T22:30:00.000000Z')
-            ->assertJsonPath('data.times.actual.duration_minutes', 735)->assertJsonPath('data.times.recognized.duration_minutes', 720)
-            ->assertJsonPath('data.timeline.0.location_name', 'AST 1')->assertJsonPath('data.timeline.0.gps.latitude', -6.9)
+            ->assertJsonPath('data.driver.nik', 'DRV001')->assertJsonPath('data.service_date', '2026-11-28')
+            ->assertJsonCount(3, 'data.timeline')->assertJsonCount(0, 'data.revisions')
+            ->assertJsonPath('data.times.actual.start_at', '2026-11-28T00:12:00.000000Z')
+            ->assertJsonPath('data.times.recognized.duration_minutes', 615)
+            ->assertJsonPath('data.timeline.0.location.name', 'AST 1')
+            ->assertJsonPath('data.timeline.0.location.source', 'gps')
+            ->assertJsonPath('data.timeline.0.location.latitude', (float) $recorded['clock_in']->latitude)
+            ->assertJsonPath('data.timeline.0.location.longitude', (float) $recorded['clock_in']->longitude)
+            ->assertJsonPath('data.timeline.0.location.accuracy_meters', 8)
+            ->assertJsonPath('data.timeline.1.selection.clock_out_by', 'Security')
+            ->assertJsonMissingPath('data.timeline.1.location')
+            ->assertJsonPath('data.timeline.2.actor.role', 'security')
+            ->assertJsonPath('data.timeline.2.location.name', 'AST 2')
+            ->assertJsonPath('data.timeline.2.location.source', 'master')
+            ->assertJsonPath('data.timeline.2.location.longitude', (float) $recorded['clock_out']->longitude)
+            ->assertJsonPath('data.timeline.2.location.accuracy_meters', null)
+            ->assertJsonPath('data.timeline.2.location.captured_at', null)
             ->assertJsonMissingPath('data.timeline.0.idempotency_key')->assertJsonMissingPath('data.driver.password');
-        $this->assertSame(['clock_in', 'drive_in', 'user_boarded', 'drive_in', 'user_dropped_off', 'clock_out'], array_column($response->json('data.timeline'), 'type'));
-        $this->assertSame('departure', $response->json('data.timeline.1.phase'));
-        $this->assertSame('return', $response->json('data.timeline.3.phase'));
+        $this->assertSame(['clock_in', 'drive_in', 'clock_out'], array_column($response->json('data.timeline'), 'type'));
         $this->assertEquals($eventsBefore, DB::table('attendance_events')->get()->toArray());
-        $this->assertEquals($servicesBefore, DB::table('service_events')->get()->toArray());
+        $this->assertEquals($assignmentsBefore, DB::table('return_assignments')->get()->toArray());
         $this->assertEquals($sessionBefore, DB::table('work_sessions')->find($id));
         $this->assertDatabaseCount('audit_logs', $auditCount);
     }
@@ -88,87 +98,98 @@ class AdminAttendanceDetailTest extends TestCase
         $id = $this->seededRecord('DRV001');
         DB::table('role_permissions')->where('role', 'ga')->where('ability', '!=', 'attendance.view')->delete();
         $this->actingAs(User::where('nik', 'GA001')->firstOrFail());
-        $this->get('/admin/ga/attendance/'.$id)->assertOk();
-        $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk();
+        $this->get('/admin/ga/attendance/'.$id)->assertOk()->assertDontSee('id="attendance-correct"', false);
+        $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()
+            ->assertJsonPath('data.correction_actions.can_edit', false)->assertJsonPath('data.timeline.0.location.source', 'gps');
         $this->get('/admin/it/attendance/'.$id)->assertForbidden();
         DB::table('role_permissions')->where('role', 'ga')->delete();
         $this->get('/admin/ga/attendance/'.$id)->assertForbidden();
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertForbidden();
     }
 
-    public function test_missing_confirmation_is_not_fabricated_even_when_the_session_has_been_closed(): void
+    public function test_correction_appears_at_the_time_it_was_made_among_other_events(): void
     {
-        $id = $this->seededRecord('DRV008');
+        $id = $this->seededRecord('DRV001');
+        AttendanceRevision::factory()->create([
+            'work_session_id' => $id,
+            'revised_at' => '2026-11-28 02:00:00',
+            'before_start_at' => '2026-11-28 00:12:00', 'after_start_at' => '2026-11-28 00:10:00',
+            'before_end_at' => null, 'after_end_at' => null,
+        ]);
         $this->actingAs(User::where('nik', 'IT001')->firstOrFail());
         $response = $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()
-            ->assertJsonPath('data.services.0.boarded_at', null)->assertJsonCount(5, 'data.timeline');
-        $this->assertNotContains('user_boarded', array_column($response->json('data.timeline'), 'type'));
-        $this->assertSame(1, count($response->json('data.notes')));
+            ->assertJsonPath('data.timeline.1.recorded_at', '2026-11-28T02:00:00.000000Z')
+            ->assertJsonMissingPath('data.timeline.1.location');
+        $this->assertSame(['clock_in', 'correction', 'drive_in', 'clock_out'], array_column($response->json('data.timeline'), 'type'));
     }
 
     public function test_correction_history_keeps_before_after_values_and_original_gps_evidence(): void
     {
-        $id = $this->seededRecord('DRV007');
+        $id = $this->seededRecord('DRV006');
         $this->actingAs(User::where('nik', 'IT001')->firstOrFail());
         $response = $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonCount(1, 'data.revisions')
-            ->assertJsonPath('data.times.actual.start_at', '2026-11-27T22:45:00.000000Z')
-            ->assertJsonPath('data.times.calculated.start_at', '2026-11-27T22:45:00.000000Z')
-            ->assertJsonPath('data.times.recognized.start_at', '2026-11-27T22:30:00.000000Z')
-            ->assertJsonPath('data.revisions.0.before.start_at', '2026-11-27T22:45:00.000000Z')
-            ->assertJsonPath('data.revisions.0.after.start_at', '2026-11-27T22:30:00.000000Z')
-            ->assertJsonPath('data.notes.0.phase', 'departure');
+            ->assertJsonPath('data.times.actual.start_at', '2026-11-27T01:16:00.000000Z')
+            ->assertJsonPath('data.times.actual.end_at', null)
+            ->assertJsonPath('data.times.recognized.start_at', '2026-11-27T01:05:00.000000Z')
+            ->assertJsonPath('data.times.recognized.end_at', '2026-11-27T11:10:00.000000Z')
+            ->assertJsonPath('data.timeline.2.correction.before.start_at', '2026-11-27T01:16:00.000000Z')
+            ->assertJsonPath('data.timeline.2.correction.after.end_at', '2026-11-27T11:10:00.000000Z')
+            ->assertJsonMissingPath('data.timeline.2.location');
+        $this->assertSame(['clock_in', 'drive_in', 'correction'], array_column($response->json('data.timeline'), 'type'));
         $this->assertSame($response->json('data.times.actual.start_at'), $response->json('data.timeline.0.recorded_at'));
-        $this->assertNotNull($response->json('data.timeline.0.gps.captured_at'));
+        $this->assertNotNull($response->json('data.timeline.0.location.captured_at'));
     }
 
-    public function test_different_users_and_saved_snapshots_are_preserved_in_each_phase(): void
+    public function test_mess_reassignment_shows_both_snapshots_and_the_user_clock_out(): void
     {
-        $id = $this->seededRecord('DRV013');
+        $id = $this->seededRecord('DRV005');
         $this->actingAs(User::where('nik', 'IT001')->firstOrFail());
         $before = $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->json('data');
-        $this->assertNotSame($before['services'][0]['user']['name'], $before['services'][1]['user']['name']);
-        $this->assertSame('Agus', $before['services'][1]['user']['name']);
-        $this->assertSame($before['services'][0]['user']['name'], $before['timeline'][2]['actor']['name']);
-        $this->assertSame($before['services'][1]['user']['name'], $before['timeline'][4]['actor']['name']);
-        $service = DB::table('work_session_services')->where('work_session_id', $id)->first();
-        $accountId = DB::table('passengers')->where('id', $service->passenger_id)->value('user_id');
+        $this->assertSame(['clock_in', 'drive_in', 'return_reassigned', 'clock_out'], array_column($before['timeline'], 'type'));
+        $this->assertSame('Mr Khoo', $before['timeline'][1]['selection']['clock_out_by']);
+        $this->assertSame($before['timeline'][1]['selection'], $before['timeline'][2]['previous_selection']);
+        $this->assertSame('Mr Tan', $before['timeline'][2]['selection']['clock_out_by']);
+        $this->assertSame(['name' => 'Mr Tan', 'role' => 'user'], $before['timeline'][3]['actor']);
+        $this->assertSame('gps', $before['timeline'][3]['location']['source']);
+        $assignment = DB::table('return_assignments')->where('work_session_id', $id)->orderBy('selected_at')->first();
+        $accountId = DB::table('passengers')->where('id', $assignment->passenger_id)->value('user_id');
         DB::table('users')->where('id', $accountId)->update(['name' => 'Nama master berubah']);
-        DB::table('vehicles')->where('id', $service->vehicle_id)->update(['plate_number' => 'H 9999 ZZ']);
+        DB::table('vehicles')->where('id', $assignment->vehicle_id)->update(['plate_number' => 'H 9999 ZZ']);
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()
-            ->assertJsonPath('data.services.0.user.name', $before['services'][0]['user']['name'])
-            ->assertJsonPath('data.services.0.vehicle.plate_number', $before['services'][0]['vehicle']['plate_number']);
+            ->assertJsonPath('data.timeline.1.selection', $before['timeline'][1]['selection'])
+            ->assertJsonPath('data.timeline.2.selection', $before['timeline'][2]['selection']);
     }
 
     public function test_open_session_has_no_invented_return_events_or_duration_and_other_sessions_are_excluded(): void
     {
-        $id = $this->seededRecord('DRV011');
+        $id = $this->seededRecord('DRV004');
         $this->actingAs(User::where('nik', 'IT001')->firstOrFail());
         $this->getJson('/api/v1/admin/attendance/'.$id.'?driver_id=1')->assertOk()
-            ->assertJsonCount(3, 'data.timeline')->assertJsonCount(1, 'data.services')
-            ->assertJsonCount(0, 'data.notes')->assertJsonCount(0, 'data.revisions')
-            ->assertJsonPath('data.times.actual.end_at', null)->assertJsonPath('data.times.actual.duration_minutes', null)
-            ->assertJsonPath('data.times.recognized.duration_minutes', null)->assertJsonPath('data.driver.nik', 'DRV011');
+            ->assertJsonCount(1, 'data.timeline')->assertJsonPath('data.timeline.0.type', 'clock_in')
+            ->assertJsonCount(0, 'data.revisions')
+            ->assertJsonPath('data.times.actual.end_at', null)
+            ->assertJsonPath('data.times.recognized.duration_minutes', null)->assertJsonPath('data.driver.nik', 'DRV004');
     }
 
-    public function test_empty_legacy_record_and_zero_duration_remain_distinct(): void
+    public function test_record_without_observed_events_can_have_a_recognized_zero_duration(): void
     {
-        $driver = Driver::factory()->create();
-        $id = DB::table('work_sessions')->insertGetId(['driver_id' => $driver->id, 'service_date' => '2026-11-30', 'timezone' => 'Asia/Jakarta', 'status' => 'completed', 'created_by_user_id' => $driver->user_id, 'recognized_duration_minutes' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $session = WorkSession::factory()->create([
+            'recognized_start_at' => '2026-11-30 02:00:00', 'recognized_end_at' => '2026-11-30 02:00:00',
+            'recognized_duration_minutes' => 0,
+        ]);
         $this->actingAs(User::factory()->it()->create());
-        $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonCount(0, 'data.timeline')
-            ->assertJsonCount(0, 'data.services')->assertJsonCount(0, 'data.notes')->assertJsonCount(0, 'data.revisions')
-            ->assertJsonPath('data.times.actual.start_at', null)->assertJsonPath('data.times.actual.duration_minutes', null)
+        $this->getJson('/api/v1/admin/attendance/'.$session->id)->assertOk()->assertJsonCount(0, 'data.timeline')
+            ->assertJsonCount(0, 'data.revisions')
+            ->assertJsonPath('data.times.actual.start_at', null)
             ->assertJsonPath('data.times.recognized.duration_minutes', 0);
     }
 
     public function test_overnight_clock_out_keeps_original_service_date_and_full_duration(): void
     {
-        $id = $this->seededRecord('DRV001');
-        DB::table('work_sessions')->where('id', $id)->update(['calculated_end_at' => '2026-11-29 17:10:59', 'recognized_end_at' => '2026-11-29 17:10:59', 'calculated_duration_minutes' => 1120, 'recognized_duration_minutes' => 1120]);
-        DB::table('attendance_events')->where('work_session_id', $id)->where('event_type', 'clock_out')->update(['recorded_at' => '2026-11-29 17:10:59']);
+        $id = $this->seededRecord('DRV010');
         $this->actingAs(User::where('nik', 'IT001')->firstOrFail());
-        $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonPath('data.service_date', '2026-11-29')
-            ->assertJsonPath('data.timeline.5.recorded_at', '2026-11-29T17:10:59.000000Z')
-            ->assertJsonPath('data.times.actual.duration_minutes', 1135)->assertJsonPath('data.times.recognized.duration_minutes', 1120);
+        $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertJsonPath('data.service_date', '2026-11-26')
+            ->assertJsonPath('data.timeline.2.recorded_at', '2026-11-26T17:30:00.000000Z')
+            ->assertJsonPath('data.times.recognized.duration_minutes', 570);
     }
 }

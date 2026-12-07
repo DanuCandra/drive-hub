@@ -26,12 +26,10 @@ export interface AccountProfile {
             id: ApiId;
             nik: string;
             name: string;
-            mess_name: string | null;
         }[];
     } | null;
     passenger: {
         id: ApiId;
-        mess: { id: ApiId; name: string } | null;
         default_driver: {
             id: ApiId;
             nik: string;

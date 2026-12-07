@@ -10,6 +10,7 @@ import {
 } from './admin-datatables';
 export async function initializeAccounts() {
     const root = document.getElementById('admin-accounts');
+    const canCreate = root.dataset.canCreate === 'true';
     const canEdit = root.dataset.canEdit === 'true';
     const canDelete = root.dataset.canDelete === 'true';
     const form = document.getElementById('account-editor-form');
@@ -24,6 +25,7 @@ export async function initializeAccounts() {
         keyboard: false,
     });
     const rows = new Map();
+    const disabledForRequest = new Set();
     let selected = null,
         page = 1,
         busy = false,
@@ -44,10 +46,20 @@ export async function initializeAccounts() {
         );
     }
     function action(account, label, icon, action) {
-        return `<button type="button" class="btn btn-text-secondary rounded-pill waves-effect btn-icon" data-id="${escape(account.id)}" data-action="${action}" aria-label="${label} ${escape(account.nik)}"><i class="icon-base ti tabler-${icon} icon-22px" aria-hidden="true"></i></button>`;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-text-secondary rounded-pill waves-effect btn-icon';
+        button.dataset.id = account.id;
+        button.dataset.action = action;
+        button.setAttribute('aria-label', `${label} ${account.nik}`);
+        const symbol = document.createElement('i');
+        symbol.className = `icon-base ti tabler-${icon} icon-22px`;
+        symbol.setAttribute('aria-hidden', 'true');
+        button.append(symbol);
+        return button;
     }
     const buttons =
-        root.dataset.canCreate === 'true'
+        canCreate
             ? [
                   {
                       text: '<i class="icon-base ti tabler-plus icon-xs me-0 me-sm-2"></i><span class="d-none d-sm-inline-block">Tambah akun</span>',
@@ -117,7 +129,7 @@ export async function initializeAccounts() {
             { data: 'nik', className: 'all', render: DataTable.render.text() },
             {
                 data: 'name',
-                render: (value, type, account) => {
+                render: (value, type) => {
                     if (type !== 'display') return value;
                     const initials = value
                         .trim()
@@ -126,7 +138,7 @@ export async function initializeAccounts() {
                         .map((word) => Array.from(word)[0] ?? '')
                         .join('')
                         .toUpperCase();
-                    return `<div class="d-flex justify-content-start align-items-center user-name"><div class="avatar-wrapper"><div class="avatar avatar-sm me-4"><span class="avatar-initial rounded-circle bg-label-primary">${escape(initials)}</span></div></div><div class="d-flex flex-column"><span class="text-heading text-truncate fw-medium">${escape(value)}</span><small>${escape(account.nik)}</small></div></div>`;
+                    return `<div class="d-flex justify-content-start align-items-center user-name"><div class="avatar-wrapper"><div class="avatar avatar-sm me-4"><span class="avatar-initial rounded-circle bg-label-primary" aria-hidden="true">${escape(initials)}</span></div></div><span class="text-heading text-truncate fw-medium">${escape(value)}</span></div>`;
                 },
             },
             {
@@ -148,10 +160,16 @@ export async function initializeAccounts() {
                 className: 'all',
                 orderable: false,
                 searchable: false,
-                render: (value, type, account) =>
-                    type === 'display'
-                        ? `<div class="d-flex align-items-center">${action(account, canEdit ? 'Edit' : 'Detail', canEdit ? 'edit' : 'eye', 'edit')}${canDelete ? action(account, 'Hapus', 'trash', 'delete') : ''}</div>`
-                        : '',
+                render: (value, type, account) => {
+                    if (type !== 'display') return '';
+                    const actions = document.createElement('div');
+                    actions.className = 'd-flex align-items-center';
+                    actions.append(action(account, canEdit ? 'Edit' : 'Detail', canEdit ? 'edit' : 'eye', 'edit'));
+                    if (canDelete && !account.is_current_account) {
+                        actions.append(action(account, 'Hapus', 'trash', 'delete'));
+                    }
+                    return actions;
+                },
             },
         ],
         responsive: templateTableResponsive((row) => row.name),
@@ -176,6 +194,7 @@ export async function initializeAccounts() {
         form.querySelectorAll('[data-error]').forEach((el) => message(el, ''));
     }
     function open(account = null) {
+        if (busy || (!account && !canCreate)) return;
         const readonly = !!account && !canEdit;
         selected = account;
         form.reset();
@@ -186,12 +205,18 @@ export async function initializeAccounts() {
                 : 'Edit akun'
             : 'Tambah akun';
         form.querySelectorAll('input,select').forEach((input) => (input.disabled = readonly));
+        if (account?.is_current_account) {
+            form.elements.namedItem('role').disabled = true;
+            form.elements.namedItem('is_active').disabled = true;
+        }
         visible(form.querySelector('[data-save]'), !readonly);
         visible(document.getElementById('account-password-field'), !readonly);
         document.getElementById('account-password-help').textContent = account
             ? 'Kosongkan jika tidak diganti. Minimal 8 karakter.'
             : 'Minimal 8 karakter.';
-        document.getElementById('edit-account-password').type = 'password';
+        const password = form.elements.namedItem('password');
+        password.type = 'password';
+        password.required = !account;
         document.getElementById('account-password-toggle').setAttribute('aria-pressed', 'false');
         document
             .getElementById('account-password-toggle')
@@ -207,10 +232,24 @@ export async function initializeAccounts() {
     function setBusy(value, container) {
         busy = value;
         container.setAttribute('aria-busy', String(value));
-        container.querySelectorAll('button,input,select').forEach((el) => (el.disabled = value));
+        if (value) {
+            container.querySelectorAll('button:enabled,input:enabled,select:enabled').forEach((el) => {
+                disabledForRequest.add(el);
+                el.disabled = true;
+            });
+        } else {
+            disabledForRequest.forEach((el) => (el.disabled = false));
+            disabledForRequest.clear();
+        }
     }
-    editorElement.addEventListener('shown.bs.modal', () => form.elements.namedItem('nik').focus());
-    editorElement.addEventListener('hidden.bs.modal', () => form.reset());
+    editorElement.addEventListener('shown.bs.modal', () => {
+        const nik = form.elements.namedItem('nik');
+        (nik.disabled ? editorElement.querySelector('.btn-close') : nik).focus();
+    });
+    editorElement.addEventListener('hidden.bs.modal', () => {
+        form.reset();
+        selected = null;
+    });
 
     document.getElementById('account-password-toggle').addEventListener('click', (event) => {
         const input = form.elements.namedItem('password');
@@ -225,8 +264,9 @@ export async function initializeAccounts() {
         const btn = event.target.closest('button[data-action]');
         if (!btn || busy) return;
         const account = rows.get(btn.dataset.id);
+        if (!account) return;
         if (btn.dataset.action === 'edit') open(account);
-        else {
+        else if (canDelete && !account.is_current_account) {
             selected = account;
             document.getElementById('account-delete-text').textContent =
                 `Hapus akun ${account.name} (${account.nik})?`;
@@ -236,12 +276,16 @@ export async function initializeAccounts() {
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (busy) return;
-        if (selected && !canEdit) return;
+        if (selected ? !canEdit : !canCreate) return;
         clearErrors();
         const values = Object.fromEntries(new FormData(form));
         values.is_active = values.is_active === '1';
         if (selected) {
             values.revision = selected.revision;
+            if (selected.is_current_account) {
+                values.role = selected.role;
+                values.is_active = selected.is_active;
+            }
             if (!values.password) delete values.password;
         }
         setBusy(true, editorElement);
@@ -273,7 +317,7 @@ export async function initializeAccounts() {
         }
     });
     document.getElementById('account-delete-confirm').addEventListener('click', async () => {
-        if (busy || !selected) return;
+        if (busy || !selected || !canDelete || selected.is_current_account) return;
         setBusy(true, deleteElement);
         const btn = document.getElementById('account-delete-confirm');
         btn.textContent = 'Menghapus…';

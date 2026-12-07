@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Database\Factories\VehicleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -31,9 +33,22 @@ class Vehicle extends Model
         return $this->hasMany(Driver::class, 'default_vehicle_id');
     }
 
-    /** @return HasMany<WorkSessionService, $this> */
-    public function services(): HasMany
+    /** @param Builder<Vehicle> $query */
+    #[Scope]
+    protected function matchingSearch(Builder $query, string $search): void
     {
-        return $this->hasMany(WorkSessionService::class, 'vehicle_id');
+        $escaped = str_replace(['!', '%', '_', '['], ['!!', '!%', '!_', '!['], $search);
+        $term = '%'.$escaped.'%';
+        $compact = str_replace([' ', '-'], '', $escaped);
+
+        $query->where(function (Builder $vehicles) use ($term, $compact): void {
+            $vehicles->whereRaw("plate_number LIKE ? ESCAPE '!'", [$term])
+                ->orWhereRaw("brand LIKE ? ESCAPE '!'", [$term])
+                ->orWhereRaw("model LIKE ? ESCAPE '!'", [$term]);
+
+            if ($compact !== '') {
+                $vehicles->orWhereRaw("REPLACE(REPLACE(plate_number, ' ', ''), '-', '') LIKE ? ESCAPE '!'", ['%'.$compact.'%']);
+            }
+        });
     }
 }

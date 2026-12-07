@@ -18,15 +18,16 @@
                             <h2 class="h5 mb-1" id="{{ $frequency }}-schedule-title">{{ $label }}</h2>
                             <p class="text-body-secondary mb-0">{{ $period }}</p>
                         </div>
-                        @if ($frequency === 'daily')
-                            @can('reports.view')
-                                <a class="btn btn-sm btn-label-secondary" href="{{ route('admin.reports.daily.email-preview', ['role' => $role]) }}" target="_blank" rel="noopener"><i class="icon-base ti tabler-eye icon-16px me-1" aria-hidden="true"></i>Pratinjau email</a>
+                        <div class="d-flex flex-wrap gap-2">
+                            @can(\App\AdminPermissions::reportGroup($frequency).'.view')
+                                <a class="btn btn-sm btn-label-secondary" href="{{ route('admin.reports.'.$frequency.'.email-preview', ['role' => $role]) }}" target="_blank" rel="noopener"><i class="icon-base ti tabler-eye icon-16px me-1" aria-hidden="true"></i>Pratinjau email</a>
                             @endcan
-                        @elseif (auth()->user()->can('reports.view') && auth()->user()->can('reports.export'))
-                            <a class="btn btn-sm btn-label-secondary" href="{{ route('admin.reports.monthly.email-workbook', ['role' => $role]) }}"><i class="icon-base ti tabler-download icon-16px me-1" aria-hidden="true"></i>Unduh Excel</a>
-                        @endif
+                            @if ($frequency === 'monthly' && auth()->user()->can(['reports.monthly.view', 'reports.monthly.export']))
+                                <a class="btn btn-sm btn-label-secondary" href="{{ route('admin.reports.monthly.email-workbook', ['role' => $role]) }}"><i class="icon-base ti tabler-download icon-16px me-1" aria-hidden="true"></i>Unduh Excel</a>
+                            @endif
+                        </div>
                     </div>
-                    <form class="card-body" data-schedule="{{ $frequency }}" data-label="{{ $label }}" data-update-url="{{ route('api.v1.admin.report-schedules.update', ['frequency' => $frequency]) }}" data-test-url="{{ route('api.v1.admin.report-schedules.test', ['frequency' => $frequency]) }}" novalidate>
+                    <form class="card-body pt-6" data-schedule="{{ $frequency }}" data-label="{{ $label }}" data-update-url="{{ route('api.v1.admin.report-schedules.update', ['frequency' => $frequency]) }}" data-test-url="{{ route('api.v1.admin.report-schedules.test', ['frequency' => $frequency]) }}" novalidate>
                         <fieldset disabled>
                             <div class="form-check form-switch mb-5">
                                 <input type="checkbox" class="form-check-input" id="{{ $frequency }}-schedule-enabled" name="is_enabled">
@@ -37,15 +38,15 @@
                                     <label class="form-label" for="monthly-period-mode">Periode laporan</label>
                                     <select class="form-select" id="monthly-period-mode" name="period_mode" aria-describedby="monthly-period-mode-error">
                                         <option value="previous">Bulan sebelumnya (otomatis)</option>
-                                        <option value="custom">Rentang bulan (sekali kirim)</option>
+                                        <option value="custom">Rentang tanggal (sekali kirim)</option>
                                     </select>
                                     <div id="monthly-period-mode-error" class="invalid-feedback" data-field-error="period_mode"></div>
                                 </div>
-                                <div class="row g-4 mb-4 d-none" data-custom-months hidden>
-                                    @foreach (['period_from_month' => 'Bulan awal', 'period_to_month' => 'Bulan akhir'] as $field => $fieldLabel)
+                                <div class="row g-4 mb-4 d-none" data-custom-period hidden>
+                                    @foreach (['period_start' => 'Tanggal mulai', 'period_end' => 'Tanggal akhir'] as $field => $fieldLabel)
                                         <div class="col-sm-6">
                                             <label class="form-label" for="{{ $field }}">{{ $fieldLabel }}</label>
-                                            <input type="month" class="form-control" id="{{ $field }}" name="{{ $field }}" placeholder="YYYY-MM" aria-describedby="{{ $field }}-error">
+                                            <input type="date" class="form-control" id="{{ $field }}" name="{{ $field }}" aria-describedby="{{ $field }}-error">
                                             <div id="{{ $field }}-error" class="invalid-feedback" data-field-error="{{ $field }}"></div>
                                         </div>
                                     @endforeach
@@ -82,11 +83,11 @@
                             <p class="text-body-secondary mb-0" data-recipients-empty>Belum ada penerima.</p>
                             <div class="d-grid gap-3" data-recipient-list></div>
                             <div class="small text-danger mt-2" data-field-error="recipients" role="alert" hidden></div>
-                            <div class="d-flex flex-wrap gap-3 mt-6">
-                                <button type="submit" class="btn btn-primary d-none" data-schedule-save hidden>Simpan</button>
-                                <button type="button" class="btn btn-label-secondary d-none" data-schedule-test hidden>Kirim uji</button>
-                            </div>
                         </fieldset>
+                        <div class="d-flex flex-wrap gap-3 mt-6">
+                            <button type="submit" class="btn btn-primary d-none" data-schedule-save hidden>Simpan</button>
+                            <button type="button" class="btn btn-label-secondary d-none" data-schedule-test hidden>Kirim uji</button>
+                        </div>
                         <button type="button" class="btn btn-label-danger mt-3 d-none" data-schedule-reload hidden>Muat ulang</button>
                     </form>
                 </section>
@@ -142,10 +143,11 @@
             </div>
         </li>
     </template>
+    <datalist id="report-recipient-options"></datalist>
     <template data-recipient-template>
         <div data-recipient-row>
             <div class="d-flex gap-2">
-                <input type="email" class="form-control" name="recipients[]" maxlength="254" placeholder="nama@perusahaan.com" required>
+                <input type="email" class="form-control" name="recipients[]" list="report-recipient-options" maxlength="254" placeholder="nama@perusahaan.com" required>
                 <button type="button" class="btn btn-label-secondary btn-icon" data-recipient-remove aria-label="Hapus email penerima"><i class="icon-base ti tabler-x icon-18px" aria-hidden="true"></i></button>
             </div>
             <div class="invalid-feedback" data-recipient-error hidden></div>

@@ -8,7 +8,6 @@ use App\Http\Resources\Api\V1\VehicleResource;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Vehicle;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -21,14 +20,12 @@ class VehicleController extends Controller
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('master.vehicles.view'), 403, 'Akses tidak diizinkan.');
-        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'], 'sort' => ['nullable', 'in:plate_number,brand,model'], 'direction' => ['nullable', 'in:asc,desc']]);
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1', 'max:21474836'], 'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'], 'sort' => ['nullable', 'in:plate_number,brand,model'], 'direction' => ['nullable', 'in:asc,desc']]);
         $query = Vehicle::query();
         $total = (clone $query)->count();
-        if (isset($filters['q']) && $filters['q'] !== '') {
-            $term = '%'.str_replace(['!', '%', '_', '['], ['!!', '!%', '!_', '!['], $filters['q']).'%';
-            $query->where(function (Builder $search) use ($term): void {
-                $search->whereRaw("plate_number LIKE ? ESCAPE '!'", [$term])->orWhereRaw("brand LIKE ? ESCAPE '!'", [$term])->orWhereRaw("model LIKE ? ESCAPE '!'", [$term]);
-            });
+        $search = trim($filters['q'] ?? '');
+        if ($search !== '') {
+            $query->matchingSearch($search);
         }
 
         return VehicleResource::collection($query->orderBy($filters['sort'] ?? 'plate_number', $filters['direction'] ?? 'asc')->orderBy('id')->paginate($filters['per_page'] ?? 10))

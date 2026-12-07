@@ -2,6 +2,7 @@ import { http, apiErrors, apiMessage } from './services/http';
 import { notify } from './admin-notifications';
 import {
     templateTableLayout,
+    templateTableAction,
     templateTableResponsive,
     templateTableControl,
     templateTableLanguage,
@@ -17,7 +18,8 @@ export async function initializeDrivers() {
         editorElement = document.getElementById('driver-editor'),
         deleteElement = document.getElementById('driver-delete');
     const account = document.getElementById('driver-account'),
-        vehicle = document.getElementById('driver-vehicle');
+        vehicle = document.getElementById('driver-vehicle'),
+        vehicleOrigin = document.getElementById('driver-vehicle-origin');
     const editor = bootstrap.Modal.getOrCreateInstance(editorElement, {
             backdrop: 'static',
             keyboard: false,
@@ -112,13 +114,26 @@ export async function initializeDrivers() {
             ? users
                   .map(
                       (user) =>
-                          `<span class="badge bg-label-secondary me-1 mb-1" title="${escape(user.nik)}">${escape(user.name)}</span>`,
+                          `<span class="badge bg-label-secondary me-1 mb-1">${escape(user.name)}</span>`,
                   )
                   .join('')
             : '<span class="text-body-secondary">Belum ada User</span>';
     }
+    function clockOutRecipient(origin, users) {
+        if (origin === 'AST') return '<span class="badge bg-label-secondary">Security</span>';
+        if (origin === 'MESS') return badges(users);
+        return '<span class="text-body-secondary">Belum diatur</span>';
+    }
+    function updateClockOutRecipient() {
+        visible(document.getElementById('driver-users-group'), !!vehicleOrigin.value);
+        document.getElementById('driver-users').innerHTML = clockOutRecipient(
+            vehicleOrigin.value,
+            selected?.default_users ?? [],
+        );
+    }
+    vehicleOrigin.addEventListener('change', updateClockOutRecipient);
     function open(driver = null) {
-        if (busy) return;
+        if (busy || (!driver && !canCreate)) return;
         selected = driver;
         clearErrors();
         const readonly = !!driver && !canEdit;
@@ -129,6 +144,8 @@ export async function initializeDrivers() {
             : 'Tambah Driver';
         account.disabled = !!driver;
         vehicle.disabled = readonly;
+        vehicleOrigin.disabled = readonly;
+        vehicleOrigin.value = driver?.default_vehicle_origin ?? '';
         setSelection(account, driver?.user_id, driver ? driver.name + ' · ' + driver.nik : '');
         const car = driver?.default_vehicle;
         setSelection(
@@ -136,15 +153,12 @@ export async function initializeDrivers() {
             car?.id,
             car ? car.plate_number + ' · ' + car.brand + ' ' + car.model : '',
         );
-        document.getElementById('driver-users').innerHTML = badges(driver?.default_users ?? []);
+        updateClockOutRecipient();
         visible(document.getElementById('driver-save'), !readonly);
         document.getElementById('driver-cancel').textContent = readonly ? 'Tutup' : 'Batal';
         const accountsLink = document.getElementById('driver-accounts-link');
         if (accountsLink) visible(accountsLink, !driver);
         editor.show();
-    }
-    function action(driver, label, icon, key) {
-        return `<button type="button" class="btn btn-text-secondary rounded-pill waves-effect btn-icon" data-action="${key}" data-id="${escape(driver.id)}" aria-label="${label} ${escape(driver.nik)}"><i class="icon-base ti tabler-${icon} icon-22px" aria-hidden="true"></i></button>`;
     }
     const buttons = canCreate
         ? [
@@ -230,24 +244,57 @@ export async function initializeDrivers() {
                         : (car?.plate_number ?? ''),
             },
             {
+                data: 'default_vehicle_origin',
+                orderable: false,
+                defaultContent: '',
+                render: (value, type) =>
+                    type === 'display'
+                        ? value
+                            ? escape(value)
+                            : '<span class="text-body-secondary">Belum diatur</span>'
+                        : (value ?? ''),
+            },
+            {
                 data: 'default_users',
                 orderable: false,
-                render: (users, type) =>
-                    type === 'display' ? badges(users) : users.map((user) => user.name).join(' '),
+                searchable: false,
+                render: (users, type, driver) =>
+                    type === 'display'
+                        ? clockOutRecipient(driver.default_vehicle_origin, users)
+                        : '',
             },
             {
                 data: null,
                 className: 'all',
                 orderable: false,
                 searchable: false,
-                render: (value, type, driver) =>
-                    type === 'display'
-                        ? `<div class="d-flex align-items-center">${action(driver, canEdit ? 'Edit' : 'Detail', canEdit ? 'edit' : 'eye', 'edit')}${canDelete ? action(driver, 'Hapus', 'trash', 'delete') : ''}</div>`
-                        : '',
+                render: (value, type, driver) => {
+                    if (type !== 'display') return '';
+                    const actions = document.createElement('div');
+                    actions.className = 'd-flex align-items-center';
+                    actions.append(
+                        templateTableAction(
+                            driver.id,
+                            `${canEdit ? 'Edit' : 'Detail'} ${driver.nik}`,
+                            canEdit ? 'edit' : 'eye',
+                            'edit',
+                        ),
+                    );
+                    if (canDelete)
+                        actions.append(
+                            templateTableAction(
+                                driver.id,
+                                `Hapus ${driver.nik}`,
+                                'trash',
+                                'delete',
+                            ),
+                        );
+                    return actions;
+                },
             },
         ],
         responsive: templateTableResponsive((row) => row.name),
-        layout: templateTableLayout('Cari Driver', buttons),
+        layout: templateTableLayout('Cari Driver atau kendaraan', buttons),
         language: {
             ...templateTableLanguage,
             emptyTable: 'Belum ada Driver',
@@ -267,8 +314,14 @@ export async function initializeDrivers() {
         if (!value && container === editorElement) {
             account.disabled = !!selected;
             vehicle.disabled = !!selected && !canEdit;
+            vehicleOrigin.disabled = !!selected && !canEdit;
         }
     }
+    editorElement.addEventListener('shown.bs.modal', () => {
+        const field = account.disabled ? vehicle : account;
+        if (field.disabled) editorElement.querySelector('.btn-close').focus();
+        else $(field).next('.select2').find('.select2-selection').trigger('focus');
+    });
     root.addEventListener('click', (event) => {
         const button = event.target.closest('[data-action]');
         if (!button || busy) return;
@@ -286,7 +339,10 @@ export async function initializeDrivers() {
         event.preventDefault();
         if (busy || (selected ? !canEdit : !canCreate)) return;
         clearErrors();
-        const values = { default_vehicle_id: vehicle.value || null };
+        const values = {
+            default_vehicle_id: vehicle.value || null,
+            default_vehicle_origin: vehicleOrigin.value || null,
+        };
         if (selected) values.revision = selected.revision;
         else values.user_id = account.value;
         setBusy(true, editorElement);
@@ -313,7 +369,11 @@ export async function initializeDrivers() {
         } finally {
             setBusy(false, editorElement);
             document.getElementById('driver-save').textContent = 'Simpan';
-            if (invalid && !invalid.disabled) $(invalid).select2('open');
+            if (invalid && !invalid.disabled) {
+                if (invalid.classList.contains('select2-hidden-accessible'))
+                    $(invalid).select2('open');
+                else invalid.focus();
+            }
         }
     });
     document.getElementById('driver-delete-confirm').addEventListener('click', async () => {

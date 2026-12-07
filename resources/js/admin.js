@@ -30,6 +30,16 @@ function loadScript(url) {
     });
 }
 
+let leafletLoading;
+function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    leafletLoading ??= loadScript(leafletUrl).catch((error) => {
+        leafletLoading = undefined;
+        throw error;
+    });
+    return leafletLoading;
+}
+
 async function initializeWorkspace() {
     const themeKey = 'templateCustomizer-ast-drivehub-admin--Theme';
     let selectedTheme = 'light';
@@ -237,16 +247,15 @@ async function initializeWorkspace() {
     });
     if (document.getElementById('admin-summary')) {
         const { initializeOverview } = await import('./admin-overview.js');
-        await initializeOverview(async ({ chart, table }) => {
-            await Promise.all([
-                chart && !window.ApexCharts ? loadScript(apexChartsUrl) : null,
-                table && !window.DataTable ? loadScript(dataTablesUrl) : null,
-            ]);
-        });
+        await initializeOverview(() => window.ApexCharts || loadScript(apexChartsUrl));
     }
     if (document.getElementById('admin-password-form')) {
         const { initializeAccount } = await import('./admin-account.js');
         initializeAccount();
+    }
+    if (document.getElementById('security-clock-out')) {
+        const { initializeSecurityClockOut } = await import('./admin-security-clock-out.js');
+        await initializeSecurityClockOut();
     }
     if (document.getElementById('admin-smtp-settings')) {
         const { initializeSmtpSettings } = await import('./admin-smtp-settings.js');
@@ -258,7 +267,7 @@ async function initializeWorkspace() {
     }
     if (
         document.querySelector(
-            '.datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance, #admin-attendance-report, #admin-attendance-report-monthly-detail',
+            '.datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance, #admin-attendance-report, #admin-attendance-report-monthly-detail, #security-history, #active-work-sessions',
         )
     ) {
         await loadScript(dataTablesUrl);
@@ -277,7 +286,15 @@ async function initializeWorkspace() {
     }
     if (document.getElementById('admin-attendance-detail')) {
         const { initializeAttendanceDetail } = await import('./admin-attendance-detail.js');
-        await initializeAttendanceDetail();
+        await initializeAttendanceDetail(loadLeaflet);
+    }
+    if (document.getElementById('security-history')) {
+        const { initializeSecurityHistory } = await import('./admin-security-history.js');
+        initializeSecurityHistory();
+    }
+    if (document.getElementById('active-work-sessions')) {
+        const { initializeActiveWorkSessions } = await import('./admin-active-work-sessions.js');
+        initializeActiveWorkSessions();
     }
     if (document.getElementById('admin-attendance')) {
         await loadScript(select2Url);
@@ -294,7 +311,7 @@ async function initializeWorkspace() {
     }
     if (document.getElementById('admin-attendance-report-detail')) {
         const { initializeAttendanceReportDetail } = await import('./admin-attendance-report.js');
-        await initializeAttendanceReportDetail(() => window.L || loadScript(leafletUrl));
+        await initializeAttendanceReportDetail(loadLeaflet);
     }
     if (document.getElementById('admin-drivers')) {
         await loadScript(select2Url);
@@ -306,7 +323,7 @@ async function initializeWorkspace() {
         await initializeLocations();
     }
     if (document.getElementById('admin-location-editor')) {
-        await loadScript(leafletUrl);
+        await loadLeaflet();
         const { initializeLocationEditor } = await import('./admin-location-editor.js');
         await initializeLocationEditor();
     }
@@ -314,10 +331,6 @@ async function initializeWorkspace() {
         await loadScript(select2Url);
         const { initializePassengers } = await import('./admin-passengers.js');
         await initializePassengers();
-    }
-    if (document.getElementById('admin-user-standards')) {
-        const { initializePassengerStandards } = await import('./admin-passenger-standards.js');
-        await initializePassengerStandards();
     }
     root.dataset.adminReady = 'true';
 }

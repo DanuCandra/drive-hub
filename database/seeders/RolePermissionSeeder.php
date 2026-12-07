@@ -14,7 +14,7 @@ class RolePermissionSeeder extends Seeder
             || DB::table('audit_logs')->where('action', 'role_permissions.updated')->exists()) {
             return;
         }
-        $abilities = ['dashboard.view', 'attendance.view', 'attendance.edit', 'reports.view', 'reports.export', 'audit.view', 'settings.view'];
+        $abilities = ['dashboard.view', 'attendance.view', 'attendance.edit', 'reports.view', 'reports.export', 'reports.monthly.view', 'reports.monthly.export', 'audit.view', 'settings.view'];
 
         foreach (['drivers', 'passengers', 'vehicles', 'locations'] as $entity) {
             foreach (['view', 'create', 'edit'] as $action) {

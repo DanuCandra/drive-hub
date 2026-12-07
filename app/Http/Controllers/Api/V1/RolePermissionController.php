@@ -8,15 +8,12 @@ use App\Http\Requests\Api\V1\SaveRolePermissionsRequest;
 use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class RolePermissionController extends Controller
 {
-    public function show(Request $request): JsonResponse
+    public function show(): JsonResponse
     {
-        abort_unless($request->user()->can('access.view'), 403, 'Akses tidak diizinkan.');
-
         return response()->json(['data' => $this->data()])->header('Cache-Control', 'no-store, private');
     }
 
@@ -30,8 +27,11 @@ class RolePermissionController extends Controller
             $permissions = $request->validated('permissions');
             sort($permissions);
             DB::table('role_permissions')->where('role', 'ga')->delete();
-            foreach ($permissions as $ability) {
-                DB::table('role_permissions')->insert(['role' => 'ga', 'ability' => $ability, 'created_at' => now(), 'updated_at' => now()]);
+            if ($permissions !== []) {
+                $timestamp = now();
+                DB::table('role_permissions')->insert(array_map(fn (string $ability): array => [
+                    'role' => 'ga', 'ability' => $ability, 'created_at' => $timestamp, 'updated_at' => $timestamp,
+                ], $permissions));
             }
             AuditLog::create(['actor_user_id' => $request->user()->id, 'actor_role' => 'it', 'action' => 'role_permissions.updated', 'subject_type' => 'role', 'subject_id' => null, 'before_values' => ['role' => 'ga', 'permissions' => $before], 'after_values' => ['role' => 'ga', 'permissions' => $permissions], 'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(), 'occurred_at' => now()]);
 
@@ -45,7 +45,12 @@ class RolePermissionController extends Controller
     {
         $permissions = DB::table('role_permissions')->where('role', 'ga')->orderBy('ability')->pluck('ability')->all();
 
-        return ['role' => 'ga', 'groups' => AdminPermissions::groups(), 'permissions' => $permissions, 'revision' => $this->revision($permissions)];
+        return [
+            'role' => 'ga',
+            'groups' => AdminPermissions::groups(),
+            'permissions' => array_values(array_intersect($permissions, AdminPermissions::abilities())),
+            'revision' => $this->revision($permissions),
+        ];
     }
 
     private function revision(array $permissions): string

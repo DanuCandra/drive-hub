@@ -3,13 +3,15 @@
 namespace App\Models;
 
 use Database\Factories\WorkSessionFactory;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['driver_id', 'service_date', 'timezone', 'status', 'review_status', 'created_by_user_id', 'calculated_start_at', 'calculated_end_at', 'calculated_duration_minutes', 'calculated_at', 'recognized_start_at', 'recognized_end_at', 'recognized_duration_minutes', 'lock_version'])]
+#[Fillable(['driver_id', 'service_date', 'recognized_start_at', 'recognized_end_at', 'recognized_duration_minutes', 'lock_version'])]
 class WorkSession extends Model
 {
     /** @use HasFactory<WorkSessionFactory> */
@@ -22,31 +24,25 @@ class WorkSession extends Model
     {
         return [
             'service_date' => 'immutable_date',
-            'calculated_start_at' => UtcDateTimeCast::class,
-            'calculated_end_at' => UtcDateTimeCast::class,
-            'calculated_duration_minutes' => 'integer',
-            'calculated_at' => UtcDateTimeCast::class,
             'recognized_start_at' => UtcDateTimeCast::class,
             'recognized_end_at' => UtcDateTimeCast::class,
             'recognized_duration_minutes' => 'integer',
             'lock_version' => 'integer',
             'driver_id' => 'integer',
-            'created_by_user_id' => 'integer',
             'created_at' => UtcDateTimeCast::class,
             'updated_at' => UtcDateTimeCast::class,
         ];
+    }
+
+    protected function serviceDate(): Attribute
+    {
+        return Attribute::set(fn (string|DateTimeInterface $date): string => $this->asDateTime($date)->toDateString());
     }
 
     /** @return BelongsTo<Driver, $this> */
     public function driver(): BelongsTo
     {
         return $this->belongsTo(Driver::class, 'driver_id');
-    }
-
-    /** @return BelongsTo<User, $this> */
-    public function createdBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
     /** @return HasMany<WorkSessionService, $this> */

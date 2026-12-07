@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\WorkSession;
 use App\ScheduledAttendanceReport;
 use App\SmtpConnection;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -41,14 +42,14 @@ class MonthlyAttendanceReportTest extends TestCase
         $this->actingAs(User::factory()->it()->create());
         $schedule = $this->customSchedule();
         $this->putJson(self::SCHEDULE_URL.'/monthly', $schedule)->assertOk()->assertJsonPaths([
-            'data.period_from_month' => '2026-10',
-            'data.period_to_month' => '2026-11',
+            'data.period_start' => '2026-10-15',
+            'data.period_end' => '2026-11-25',
             'data.send_on_date' => '2026-12-08',
         ]);
         DB::table('smtp_settings')->where('id', 1)->update(['host' => 'smtp.example.test', 'from_address' => 'drivehub@example.test']);
         $first = Driver::factory()->for(User::factory()->driver()->state(['name' => 'Ari / AST', 'nik' => '0001']))->create();
         $second = Driver::factory()->for(User::factory()->driver()->state(['name' => 'Budi', 'nik' => '0002']))->create();
-        foreach (['2026-10-01' => 600, '2026-10-15' => 600, '2026-10-31' => 600, '2026-11-30' => 480, '2026-12-01' => 700] as $date => $minutes) {
+        foreach (['2026-10-01' => 200, '2026-10-15' => 900, '2026-10-31' => 900, '2026-11-25' => 480, '2026-11-30' => 700] as $date => $minutes) {
             $this->completedSession($first, $date, $minutes);
         }
         $this->completedSession($second, '2026-11-01', 420);
@@ -61,9 +62,9 @@ class MonthlyAttendanceReportTest extends TestCase
 
         $run = DB::table('report_runs')->sole();
         $this->assertSame('monthly', $run->report_type);
-        $this->assertSame('2026-10-01', $run->period_start);
-        $this->assertSame('2026-11-30', $run->period_end);
-        $this->assertSame(6, $run->row_count);
+        $this->assertSame('2026-10-15', $run->period_start);
+        $this->assertSame('2026-11-25', $run->period_end);
+        $this->assertSame(5, $run->row_count);
         $this->assertDatabaseCount('report_deliveries', 1);
         Queue::assertPushedTimes(SendAttendanceReport::class, 1);
         $zip = new ZipArchive;
@@ -76,10 +77,11 @@ class MonthlyAttendanceReportTest extends TestCase
             $this->assertStringContainsString('0001', $overview);
             $this->assertStringContainsString('0002', $overview);
             $this->assertStringContainsString('Total 2026-10', $ari);
-            $this->assertStringContainsString('<c r="J6" s="2"><v>1.25</v></c>', $ari);
+            $this->assertStringContainsString('<c r="H5" s="2"><v>1.25</v></c>', $ari);
             $this->assertStringContainsString('Total 2026-11', $ari);
             $this->assertStringContainsString('Total periode', $ari);
-            $this->assertStringNotContainsString('2026-12-01', $ari);
+            $this->assertStringNotContainsString('2026-10-01', $ari);
+            $this->assertStringNotContainsString('2026-11-30', $ari);
             $this->assertStringNotContainsString('0002', $ari);
             $this->assertStringContainsString('2026-11-02', $budi);
             $this->assertStringNotContainsString('0001', $budi);
@@ -92,7 +94,7 @@ class MonthlyAttendanceReportTest extends TestCase
         $transport->shouldReceive('start')->once();
         $transport->shouldReceive('stop')->once();
         $transport->shouldReceive('send')->once()->andReturnUsing(function (Email $email, ?Envelope $envelope) use ($run): SentMessage {
-            $this->assertSame('Laporan Bulanan Absensi Driver | Oktober – November 2026', $email->getSubject());
+            $this->assertSame('Laporan Bulanan Absensi Driver | 15 Oktober – 25 November 2026', $email->getSubject());
             $this->assertStringContainsString('45 jam 0 menit', $email->getHtmlBody());
             $this->assertStringContainsString('Driver tercatat 2', $email->getTextBody());
             $this->assertSame('ga@example.test', $email->getTo()[0]->getAddress());
@@ -136,13 +138,15 @@ class MonthlyAttendanceReportTest extends TestCase
     {
         $this->actingAs(User::factory()->it()->create());
         $schedule = $this->customSchedule();
-        $this->putJson(self::SCHEDULE_URL.'/monthly', ['period_to_month' => '2026-09'] + $schedule)
-            ->assertUnprocessable()->assertJsonValidationErrors('period_to_month');
-        $this->putJson(self::SCHEDULE_URL.'/monthly', ['send_on_date' => '2026-11-30'] + $schedule)
+        $this->putJson(self::SCHEDULE_URL.'/monthly', ['period_end' => '2026-09-01'] + $schedule)
+            ->assertUnprocessable()->assertJsonValidationErrors('period_end');
+        $this->putJson(self::SCHEDULE_URL.'/monthly', ['send_on_date' => '2026-11-25'] + $schedule)
             ->assertUnprocessable()->assertJsonValidationErrors('send_on_date');
         $this->putJson(self::SCHEDULE_URL.'/monthly', $schedule)->assertOk();
+        $this->get('/admin/it/report-schedules/monthly/preview')->assertOk()
+            ->assertSee('15 Oktober – 25 November 2026')->assertSee('Lampiran Excel');
         $response = $this->get('/admin/it/report-schedules/monthly/workbook')
-            ->assertOk()->assertDownload('AST-DriveHub-bulanan-2026-10-01-2026-11-30.xlsx');
+            ->assertOk()->assertDownload('AST-DriveHub-bulanan-2026-10-15-2026-11-25.xlsx');
         unlink($response->baseResponse->getFile()->getPathname());
         $this->assertDatabaseCount('report_runs', 0);
 
@@ -157,7 +161,7 @@ class MonthlyAttendanceReportTest extends TestCase
         $initial = $this->getJson(self::SCHEDULE_URL)->assertOk();
 
         return [
-            'period_mode' => 'custom', 'period_from_month' => '2026-10', 'period_to_month' => '2026-11',
+            'period_mode' => 'custom', 'period_start' => '2026-10-15', 'period_end' => '2026-11-25',
             'send_on_date' => '2026-12-08', 'send_time' => '08:30',
             'revision' => $initial->json('data.schedules.monthly.revision'),
             'is_enabled' => true, 'recipients' => ['ga@example.test'],
@@ -166,8 +170,10 @@ class MonthlyAttendanceReportTest extends TestCase
 
     private function completedSession(Driver $driver, string $date, int $minutes): void
     {
+        $start = CarbonImmutable::parse("$date 01:00:00", 'UTC');
         WorkSession::factory()->for($driver)->create([
-            'service_date' => $date, 'status' => 'completed', 'recognized_duration_minutes' => $minutes,
+            'service_date' => $date, 'recognized_start_at' => $start,
+            'recognized_end_at' => $start->addMinutes($minutes), 'recognized_duration_minutes' => $minutes,
         ]);
     }
 }

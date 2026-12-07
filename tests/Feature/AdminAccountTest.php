@@ -8,6 +8,7 @@ use App\Models\Driver;
 use App\Models\Passenger;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -100,12 +101,48 @@ class AdminAccountTest extends TestCase
         $this->actingAs($it)->putJson('/api/v1/master/accounts/'.$account->id, $this->values(['nik' => $account->nik, 'role' => 'ga', 'password' => 'NewPassword99', 'revision' => AdminAccountResource::revision($account)]))->assertOk();
         $this->assertTrue(Hash::check('NewPassword99', $account->fresh()->password));
         $this->assertFalse(Hash::check('password', $account->fresh()->password));
+        $this->assertTrue(AuditLog::where('action', 'master.accounts.updated')->sole()->after_values['password_changed']);
+        $this->assertStringNotContainsString('NewPassword99', json_encode(AuditLog::all()));
+    }
+
+    public function test_admin_account_password_is_always_hashed_from_the_submitted_text(): void
+    {
+        $this->actingAs(User::factory()->it()->create());
+        $password = Hash::make('ExamplePassword');
+
+        $response = $this->postJson('/api/v1/master/accounts', $this->values(['password' => $password]))->assertCreated();
+        $account = User::findOrFail($response->json('data.id'));
+
+        $this->assertTrue(Hash::check($password, $account->password));
+    }
+
+    public function test_deactivating_an_account_stops_existing_sessions_and_new_sign_ins(): void
+    {
+        $it = User::factory()->it()->create();
+        $driver = User::factory()->driver()->create();
+        $guard = Auth::guard('web');
+        $session = [
+            $guard->getName() => $driver->id,
+            'password_hash_web' => $guard->hashPasswordForCookie($driver->password),
+            'drivehub.auth_role' => 'driver',
+        ];
+
+        $this->actingAs($it)->putJson('/api/v1/master/accounts/'.$driver->id, $this->values([
+            'nik' => $driver->nik, 'name' => $driver->name, 'role' => 'driver',
+            'is_active' => false, 'password' => null, 'revision' => AdminAccountResource::revision($driver),
+        ]))->assertOk();
+
+        Auth::forgetGuards();
+        $this->withSession($session)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', ['nik' => $driver->nik, 'password' => 'password'])
+            ->assertUnprocessable()->assertJsonValidationErrors('nik');
     }
 
     public function test_self_deactivation_role_change_and_deletion_are_rejected(): void
     {
         $it = User::factory()->it()->create();
         $this->actingAs($it);
+        $this->getJson('/api/v1/master/accounts/'.$it->id)->assertOk()->assertJsonPath('data.is_current_account', true);
         $revision = AdminAccountResource::revision($it);
         $this->putJson('/api/v1/master/accounts/'.$it->id, $this->values(['revision' => $revision, 'is_active' => false]))->assertUnprocessable();
         $this->putJson('/api/v1/master/accounts/'.$it->id, $this->values(['revision' => $revision, 'role' => 'ga']))->assertUnprocessable();
@@ -132,6 +169,10 @@ class AdminAccountTest extends TestCase
         $this->actingAs($it);
         $this->postJson('/api/v1/master/accounts', [])->assertUnprocessable()->assertJsonValidationErrors(['nik', 'name', 'role', 'password', 'is_active']);
         $this->postJson('/api/v1/master/accounts', $this->values(['nik' => $it->nik, 'password' => '123', 'role' => 'unknown', 'email' => 'test@example.com']))->assertUnprocessable()->assertJsonValidationErrors(['nik', 'password', 'role', 'email']);
+        foreach ([['invalid'], "valid\0text", str_repeat('長', 30)] as $password) {
+            $this->postJson('/api/v1/master/accounts', $this->values(['password' => $password]))
+                ->assertUnprocessable()->assertJsonValidationErrors('password');
+        }
         $this->assertDatabaseCount('users', 1);
     }
 
@@ -161,5 +202,17 @@ class AdminAccountTest extends TestCase
             ->assertJsonPath('meta.per_page', 10);
         $this->getJson('/api/v1/master/accounts?per_page=999&sort=invalid&direction=invalid')
             ->assertUnprocessable()->assertJsonValidationErrors(['per_page', 'sort', 'direction']);
+    }
+
+    public function test_account_search_treats_single_zero_and_like_characters_as_text(): void
+    {
+        $this->actingAs(User::factory()->it()->create(['nik' => 'ADMIN']));
+        $match = User::factory()->driver()->create(['nik' => '0-DRV', 'name' => 'Tim [AST]!_100%']);
+        User::factory()->driver()->create(['nik' => 'ABC', 'name' => 'Tim AST']);
+
+        foreach ([' 0 ', '[AST]!_100%'] as $search) {
+            $this->getJson('/api/v1/master/accounts?'.http_build_query(['q' => $search]))
+                ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', (string) $match->id);
+        }
     }
 }

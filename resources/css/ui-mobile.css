@@ -273,6 +273,16 @@
     margin-top: 0.25rem;
     font-size: clamp(1.875rem, 8vw, 2.375rem);
 }
+.ui-mobile-greeting-full-name {
+    flex: 1 1 11rem;
+    min-width: 0;
+}
+.ui-mobile-greeting-full-name h1[data-name-size='medium'] {
+    font-size: clamp(1.5rem, 6.5vw, 1.875rem);
+}
+.ui-mobile-greeting-full-name h1[data-name-size='compact'] {
+    font-size: clamp(1.25rem, 5.5vw, 1.5rem);
+}
 .ui-mobile-greeting-clock {
     display: grid;
     gap: 0.125rem;
@@ -419,6 +429,36 @@
 .ui-mobile-user-day {
     display: grid;
     gap: 0.875rem;
+}
+.ui-mobile-clock-out-driver p {
+    color: var(--ui-muted);
+    font-size: var(--ui-text-caption);
+    font-weight: 550;
+}
+.ui-mobile-clock-out-driver {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+.ui-mobile-clock-out-driver-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.875rem;
+    background: var(--ui-success-surface);
+    color: var(--ui-accent);
+}
+.ui-mobile-clock-out-driver h2 {
+    font-size: 1.125rem;
+}
+.ui-mobile-clock-out-vehicle > div {
+    flex-basis: 7rem;
+    min-width: 0;
+}
+.ui-mobile-clock-out-button {
+    width: 100%;
 }
 .ui-mobile-user-pickup-top {
     display: flex;

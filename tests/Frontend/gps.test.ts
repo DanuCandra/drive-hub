@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readGps, GpsReadError, gpsTimeToLive } from '../../resources/js/lib/gps.ts';
+import { attendanceLocationDeadline, readGps, GpsReadError } from '../../resources/js/lib/gps.ts';
+
+test('Clock In requires a named in-radius check that has not expired during the request', () => {
+    const inside = {
+        status: 'inside',
+        location_name: 'AST 1',
+        nearest_location_name: null,
+        valid_for_seconds: 10,
+    } as const;
+    assert.equal(attendanceLocationDeadline(inside, 1000, 3000), 11000);
+    assert.equal(attendanceLocationDeadline(inside, 1000, 11000), null);
+    assert.equal(attendanceLocationDeadline({ ...inside, location_name: null }, 1000, 3000), null);
+    assert.equal(attendanceLocationDeadline({ ...inside, status: 'outside' }, 1000, 3000), null);
+    assert.equal(attendanceLocationDeadline({ ...inside, status: 'uncertain' }, 1000, 3000), null);
+});
 
 const position = {
     coords: { latitude: -6.2, longitude: 110.4, accuracy: 12 },
@@ -79,11 +93,4 @@ test('invalid coordinate evidence is rejected instead of sending a fabricated fi
         },
     };
     await assert.rejects(readGps(true, geo, new AbortController().signal), fails('unavailable'));
-});
-
-test('preview lifetime excludes response delay and expired fixes have no ready window', () => {
-    assert.equal(gpsTimeToLive(5, 1000, 11000), 0);
-    assert.equal(gpsTimeToLive(5, 1000, 2200), 3800);
-    assert.equal(gpsTimeToLive(0, 1000, 1001), 0);
-    assert.equal(gpsTimeToLive(NaN, 1000, 1100), 0);
 });

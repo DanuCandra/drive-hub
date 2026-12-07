@@ -56,7 +56,7 @@ class DriverMasterTest extends TestCase
 
     public static function refusedRoles(): array
     {
-        return [['driver'], ['user'], ['ga']];
+        return [['driver'], ['user'], ['ga'], ['security']];
     }
 
     public function test_it_can_manage_default_vehicle_and_delete_unused_profile_without_deleting_account(): void
@@ -65,9 +65,18 @@ class DriverMasterTest extends TestCase
         $account = User::factory()->driver()->create();
         $vehicle = Vehicle::factory()->create();
         $this->actingAs($actor);
-        $created = $this->postJson('/api/v1/master/drivers', ['user_id' => $account->id, 'default_vehicle_id' => $vehicle->id])->assertCreated()->assertJsonPath('data.default_vehicle_id', (string) $vehicle->id);
+        $created = $this->postJson('/api/v1/master/drivers', ['user_id' => $account->id, 'default_vehicle_id' => $vehicle->id, 'default_vehicle_origin' => 'AST'])
+            ->assertCreated()->assertJsonPath('data.default_vehicle_id', (string) $vehicle->id)->assertJsonPath('data.default_vehicle_origin', 'AST');
         $id = $created->json('data.id');
-        $changed = $this->putJson('/api/v1/master/drivers/'.$id, ['default_vehicle_id' => null, 'revision' => $created->json('data.revision')])->assertOk()->assertJsonPath('data.default_vehicle', null);
+        $replacement = Vehicle::factory()->create();
+        $replaced = $this->putJson('/api/v1/master/drivers/'.$id, ['default_vehicle_id' => $replacement->id, 'default_vehicle_origin' => 'MESS', 'revision' => $created->json('data.revision')])
+            ->assertOk()->assertJsonPath('data.default_vehicle.plate_number', $replacement->plate_number)->assertJsonPath('data.default_vehicle_origin', 'MESS');
+        $this->assertDatabaseHas('drivers', ['id' => $id, 'default_vehicle_id' => $replacement->id, 'default_vehicle_origin' => 'MESS']);
+        $this->getJson('/api/v1/master/drivers?q=MESS')->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->putJson('/api/v1/master/drivers/'.$id, ['default_vehicle_id' => null, 'revision' => $replaced->json('data.revision'), 'default_vehicle_origin' => 'OTHER'])
+            ->assertUnprocessable()->assertJsonValidationErrors('default_vehicle_origin');
+        $changed = $this->putJson('/api/v1/master/drivers/'.$id, ['default_vehicle_id' => null, 'revision' => $replaced->json('data.revision')])
+            ->assertOk()->assertJsonPath('data.default_vehicle', null)->assertJsonPath('data.default_vehicle_origin', 'MESS');
         $this->deleteJson('/api/v1/master/drivers/'.$id, ['revision' => $changed->json('data.revision')])->assertNoContent();
         $this->assertDatabaseMissing('drivers', ['id' => $id]);
         $this->assertDatabaseHas('users', ['id' => $account->id, 'role' => 'driver']);
@@ -98,6 +107,7 @@ class DriverMasterTest extends TestCase
         Vehicle::factory()->create(['plate_number' => 'H 1234 XX', 'brand' => 'Toyota', 'model' => 'Innova']);
         $this->getJson('/api/v1/master/drivers/options/accounts?q=Rudi')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', (string) $available->id)->assertJsonPath('meta.has_more', false);
         $this->getJson('/api/v1/master/drivers/options/vehicles?q=1234')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/master/drivers/options/vehicles?q=h1234xx')->assertOk()->assertJsonCount(1, 'data');
         $this->getJson('/api/v1/master/drivers/options/vehicles?q=%25')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/master/drivers/options/accounts?q=missing')->assertOk()->assertJsonCount(0, 'data');
     }
@@ -108,7 +118,7 @@ class DriverMasterTest extends TestCase
         $driver = Driver::factory()->create(['user_id' => User::factory()->driver()->create(['nik' => 'UNIK123', 'name' => 'Budi Driver']), 'default_vehicle_id' => Vehicle::factory()->create(['plate_number' => 'H 4321 ZZ'])]);
         Passenger::factory()->create(['default_driver_id' => $driver->id, 'user_id' => User::factory()->passenger()->create(['name' => 'Omura User'])]);
         Driver::factory()->create();
-        foreach (['UNIK123', '4321', 'Omura'] as $term) {
+        foreach (['UNIK123', '4321', 'H4321ZZ', 'Omura'] as $term) {
             $response = $this->getJson('/api/v1/master/drivers?q='.$term.'&sort=plate_number&direction=desc&per_page=10')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', (string) $driver->id)->assertJsonPath('meta.unfiltered_total', 2);
             $this->assertArrayNotHasKey('password', $response->json('data.0'));
             $this->assertArrayNotHasKey('email', $response->json('data.0'));
@@ -172,6 +182,8 @@ class DriverMasterTest extends TestCase
         $this->putJson($base, $values)->assertForbidden();
         $this->deleteJson($base, ['revision' => $values['revision']])->assertForbidden();
         $this->grant(['edit', 'delete']);
+        DB::table('role_permissions')->where('role', 'ga')->where('ability', 'master.drivers.create')->delete();
+        $this->getJson('/api/v1/master/drivers/options/accounts')->assertForbidden();
         $this->getJson('/api/v1/master/drivers/options/vehicles')->assertOk();
         $changed = $this->putJson($base, $values)->assertOk();
         $this->deleteJson($base, ['revision' => $changed->json('data.revision')])->assertNoContent();

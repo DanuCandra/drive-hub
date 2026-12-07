@@ -14,7 +14,6 @@ class PassengerSeeder extends Seeder
             $driverUserId = DevelopmentSeeder::id('users', ['nik' => $passenger['driver']]);
             DevelopmentSeeder::record('passengers', ['user_id' => DevelopmentSeeder::id('users', ['nik' => $passenger['nik']])], [
                 'default_driver_id' => DevelopmentSeeder::id('drivers', ['user_id' => $driverUserId]),
-                'mess_location_id' => DevelopmentSeeder::id('locations', ['code' => $passenger['mess']]),
             ]);
         }
     }

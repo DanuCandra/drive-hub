@@ -14,9 +14,9 @@ class AccountProfileController extends Controller
         $account = $request->user();
 
         if ($account->role === 'driver') {
-            $account->load(['driver.defaultVehicle', 'driver.defaultForPassengers.user', 'driver.defaultForPassengers.messLocation']);
+            $account->load(['driver.defaultVehicle', 'driver.defaultForPassengers.user']);
         } elseif ($account->role === 'user') {
-            $account->load(['passenger.messLocation', 'passenger.defaultDriver.user', 'passenger.defaultDriver.defaultVehicle']);
+            $account->load(['passenger.defaultDriver.user', 'passenger.defaultDriver.defaultVehicle']);
         }
 
         return (new AccountProfileResource($account))->response()->header('Cache-Control', 'no-store, private');

@@ -12,6 +12,7 @@ class AdminAccountResource extends JsonResource
     {
         return [
             'id' => (string) $this->id, 'nik' => $this->nik, 'name' => $this->name, 'role' => $this->role, 'is_active' => (bool) $this->is_active,
+            'is_current_account' => $request->user()->is($this->resource),
             'revision' => self::revision($this->resource),
         ];
     }

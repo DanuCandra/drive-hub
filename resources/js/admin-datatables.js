@@ -118,3 +118,17 @@ export function escapeTableText(value) {
     text.textContent = value ?? '';
     return text.innerHTML;
 }
+
+export function templateTableAction(id, label, icon, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-text-secondary rounded-pill waves-effect btn-icon';
+    button.dataset.id = id;
+    button.dataset.action = action;
+    button.setAttribute('aria-label', label);
+    const symbol = document.createElement('i');
+    symbol.className = `icon-base ti tabler-${icon} icon-22px`;
+    symbol.setAttribute('aria-hidden', 'true');
+    button.append(symbol);
+    return button;
+}

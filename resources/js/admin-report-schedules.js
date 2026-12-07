@@ -13,6 +13,8 @@ export async function initializeReportSchedules() {
     const ready = root.querySelector('[data-schedules-ready]');
     const errorPanel = root.querySelector('[data-schedules-error]');
     const recipientTemplate = root.querySelector('[data-recipient-template]');
+    const recipientOptions = root.querySelector('#report-recipient-options');
+    const knownRecipients = new Set();
     const deliveryPanel = root.querySelector('[data-delivery-panel]');
     const historyRefresh = deliveryPanel.querySelector('[data-delivery-refresh]');
     const historyList = deliveryPanel.querySelector('[data-delivery-list]');
@@ -35,6 +37,11 @@ export async function initializeReportSchedules() {
     let testId;
     let testBusy = false;
     const forms = [...ready.querySelectorAll('[data-schedule]')].map(setupForm);
+
+    function showRecipientOptions(emails) {
+        emails.forEach((email) => knownRecipients.add(email));
+        recipientOptions.replaceChildren(...[...knownRecipients].sort().map((email) => new Option(email, email)));
+    }
 
     async function loadDeliveries() {
         if (historyRefresh.disabled) return;
@@ -196,7 +203,7 @@ export async function initializeReportSchedules() {
         function updatePeriodFields() {
             if (!periodMode) return;
             const custom = periodMode.value === 'custom';
-            visible(form.querySelector('[data-custom-months]'), custom);
+            visible(form.querySelector('[data-custom-period]'), custom);
             visible(form.querySelector('[data-custom-send-date]'), custom);
             visible(form.querySelector('[data-recurring-send-day]'), !custom);
         }
@@ -206,13 +213,14 @@ export async function initializeReportSchedules() {
             canEdit = editable;
             canSendTest = testAllowed;
             savedRecipients = data.recipients;
+            showRecipientOptions(savedRecipients);
             input('send_time').value = data.send_time;
             input('is_enabled').checked = data.is_enabled;
             if (sendDay) sendDay.value = data.day_of_month;
             if (periodMode) {
                 periodMode.value = data.period_mode;
-                input('period_from_month').value = data.period_from_month ?? '';
-                input('period_to_month').value = data.period_to_month ?? '';
+                input('period_start').value = data.period_start ?? '';
+                input('period_end').value = data.period_end ?? '';
                 input('send_on_date').value = data.send_on_date ?? '';
                 updatePeriodFields();
             }
@@ -230,7 +238,9 @@ export async function initializeReportSchedules() {
             fields.disabled = !editable;
         }
 
-        test.addEventListener('click', () => openTest(form, savedRecipients));
+        test.addEventListener('click', () => {
+            if (canSendTest && !busy) openTest(form, savedRecipients);
+        });
         add.addEventListener('click', () => {
             if (!canEdit || busy) return;
             clearErrors();
@@ -259,7 +269,9 @@ export async function initializeReportSchedules() {
             form.setAttribute('aria-busy', 'true');
             try {
                 const { data } = await http.get(root.dataset.url);
-                render(data.data.schedules[frequency], data.data.can_edit, data.data.can_send_test);
+                showRecipientOptions(data.data.recipient_options);
+                const schedule = data.data.schedules[frequency];
+                render(schedule, data.data.can_edit, schedule.can_send_test);
             } catch (error) {
                 notify('error', apiMessage(error));
             } finally {
@@ -283,8 +295,8 @@ export async function initializeReportSchedules() {
             if (periodMode) {
                 draft.period_mode = periodMode.value;
                 if (draft.period_mode === 'custom') {
-                    draft.period_from_month = input('period_from_month').value;
-                    draft.period_to_month = input('period_to_month').value;
+                    draft.period_start = input('period_start').value;
+                    draft.period_end = input('period_end').value;
                     draft.send_on_date = input('send_on_date').value;
                 } else {
                     draft.day_of_month = sendDay.value;
@@ -341,8 +353,9 @@ export async function initializeReportSchedules() {
         root.setAttribute('aria-busy', 'true');
         try {
             const { data } = await http.get(root.dataset.url);
+            showRecipientOptions(data.data.recipient_options);
             forms.forEach((form) =>
-                form.render(data.data.schedules[form.frequency], data.data.can_edit, data.data.can_send_test),
+                form.render(data.data.schedules[form.frequency], data.data.can_edit, data.data.schedules[form.frequency].can_send_test),
             );
             visible(ready, true);
             void loadDeliveries();

@@ -22,7 +22,7 @@ class SaveVehicleRequest extends FormRequest
             $value = preg_replace('/\s+/u', ' ', trim($this->input($key)));
             if ($key === 'plate_number') {
                 $value = mb_strtoupper($value);
-                if (preg_match('/^([A-Z]{1,3})([0-9]{1,4})([A-Z]{0,3})$/', str_replace(' ', '', $value), $parts)) {
+                if (preg_match('/^([A-Z]{1,3})([0-9]{1,4})([A-Z]{0,3})$/', str_replace([' ', '-'], '', $value), $parts)) {
                     $value = trim($parts[1].' '.$parts[2].' '.$parts[3]);
                 }
             }
@@ -34,7 +34,7 @@ class SaveVehicleRequest extends FormRequest
     {
         $existing = $this->route('vehicle') ? Vehicle::findOrFail($this->route('vehicle')) : null;
         $rules = [
-            'plate_number' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9]+(?:[ -][A-Z0-9]+)*$/', Rule::unique('vehicles', 'plate_number')->ignore($existing)],
+            'plate_number' => ['bail', 'required', 'string', 'max:20', 'regex:/^[A-Z0-9]+(?:[ -][A-Z0-9]+)*$/', Rule::unique('vehicles', 'plate_number')->ignore($existing)],
             'brand' => ['required', 'string', 'max:80'], 'model' => ['required', 'string', 'max:100'],
             'revision' => [$this->isMethod('POST') ? 'prohibited' : 'required', 'string', 'size:64'],
         ];

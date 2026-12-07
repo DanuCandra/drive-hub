@@ -16,7 +16,7 @@ class SaveRolePermissionsRequest extends FormRequest
 
     public function rules(): array
     {
-        $rules = ['permissions' => ['present', 'array', 'max:'.count(AdminPermissions::abilities())], 'permissions.*' => ['required', 'string', 'distinct', Rule::in(AdminPermissions::abilities())], 'revision' => ['required', 'string', 'size:64']];
+        $rules = ['permissions' => ['present', 'array', 'list', 'max:'.count(AdminPermissions::abilities())], 'permissions.*' => ['required', 'string', 'distinct', Rule::in(AdminPermissions::abilities())], 'revision' => ['required', 'string', 'size:64']];
         foreach (array_diff(array_keys($this->all()), ['permissions', 'revision']) as $key) {
             $rules[$key] = ['prohibited'];
         }

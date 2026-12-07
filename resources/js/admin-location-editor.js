@@ -12,24 +12,8 @@ export async function initializeLocationEditor() {
         reload = document.getElementById('location-reload');
     const mapError = document.getElementById('location-map-error'),
         fit = document.getElementById('location-fit-radius');
-    const fields = [
-        'code',
-        'name',
-        'type',
-        'clock_in_time',
-        'clock_in_window_minutes',
-        'return_late_tolerance_minutes',
-        'radius_meters',
-        'latitude',
-        'longitude',
-    ];
+    const fields = ['code', 'name', 'type', 'radius_meters', 'latitude', 'longitude'];
     const input = (key) => form.elements.namedItem(key);
-    function describeReturnTolerance() {
-        document.getElementById('location-return-tolerance-help').textContent =
-            input('type').value === 'MESS'
-                ? 'Jeda sejak User turun sampai Driver absen di MESS ini.'
-                : 'Tambahan waktu yang diperbolehkan setelah target tiba di AST ini.';
-    }
     const L = window.leaFlet ?? window.L;
     let data = null,
         busy = false,
@@ -81,6 +65,12 @@ export async function initializeLocationEditor() {
         const value = Number(input('radius_meters').value);
         return Number.isInteger(value) && value > 0 && value <= 2147483647 ? value : null;
     }
+    function setPin(latlng) {
+        const point = latlng.wrap();
+        input('latitude').value = point.lat.toFixed(7);
+        input('longitude').value = point.lng.toFixed(7);
+        track();
+    }
     function updateMap(zoom = false) {
         if (!map) return;
         const point = coords(),
@@ -110,11 +100,9 @@ export async function initializeLocationEditor() {
                 }),
             }).addTo(map);
             marker.on('drag', (event) => {
-                const pos = event.target.getLatLng();
-                input('latitude').value = pos.lat.toFixed(7);
-                input('longitude').value = pos.lng.toFixed(7);
-                circle?.setLatLng(pos);
-                track();
+                const point = event.target.getLatLng();
+                setPin(point);
+                circle?.setLatLng(point);
             });
         } else marker.setLatLng(point);
         if (meters) {
@@ -162,10 +150,8 @@ export async function initializeLocationEditor() {
         );
         map.on('click', (event) => {
             if (readOnly || busy) return;
-            input('latitude').value = event.latlng.lat.toFixed(7);
-            input('longitude').value = event.latlng.lng.toFixed(7);
+            setPin(event.latlng);
             updateMap();
-            track();
         });
         updateMap(true);
     }
@@ -191,12 +177,9 @@ export async function initializeLocationEditor() {
                     data?.[key] ??
                     {
                         type: 'AST',
-                        clock_in_time: '05:30',
-                        clock_in_window_minutes: 15,
                         radius_meters: 150,
                     }[key] ??
                     '';
-            describeReturnTolerance();
             baseline = JSON.stringify(values());
             dirty = false;
             clearErrors();
@@ -214,12 +197,6 @@ export async function initializeLocationEditor() {
     form.addEventListener('input', (event) => {
         if (readOnly) return;
         if (['latitude', 'longitude', 'radius_meters'].includes(event.target.name)) updateMap();
-        track();
-    });
-    input('type').addEventListener('change', () => {
-        if (readOnly) return;
-        input('clock_in_time').value = input('type').value === 'AST' ? '05:30' : '06:00';
-        describeReturnTolerance();
         track();
     });
     for (const key of ['latitude', 'longitude'])

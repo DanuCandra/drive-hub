@@ -30,10 +30,13 @@ class DriverPortalShellTest extends TestCase
     {
         return [
             'login' => ['/login'],
-            'portal' => ['/driver'],
+            'portal' => ['/driver', true],
+            'driver history' => ['/driver/riwayat', true],
             'legacy driver account link' => ['/driver/account', true],
             'legacy driver service link' => ['/driver/service', true],
-            'user portal' => ['/user'],
+            'user portal' => ['/user', true],
+            'user history' => ['/user/riwayat', true],
+            'security history' => ['/admin/security/history', true],
             'user deep link' => ['/user/service', true],
             'legacy history link with query' => ['/user/history?month=2026-12', true],
             'review portal' => ['/review'],

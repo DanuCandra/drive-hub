@@ -10,12 +10,10 @@ class MonthlyReportPeriod
     public static function range(CarbonImmutable $now, ?object $schedule): array
     {
         $previous = $now->startOfMonth()->subMonth();
-        $from = $schedule->period_from_month ?? $previous->toDateString();
-        $to = $schedule->period_to_month ?? $previous->toDateString();
 
         return [
-            substr($from, 0, 10),
-            CarbonImmutable::parse(substr($to, 0, 10), $now->timezone)->endOfMonth()->toDateString(),
+            substr($schedule->period_start ?? $previous->toDateString(), 0, 10),
+            substr($schedule->period_end ?? $previous->endOfMonth()->toDateString(), 0, 10),
         ];
     }
 

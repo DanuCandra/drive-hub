@@ -17,15 +17,12 @@ class AttendanceRevisionFactory extends Factory
             'work_session_id' => WorkSession::factory(),
             'revised_by_user_id' => User::factory()->ga(),
             'revision_number' => 1,
-            'before_start_at' => null,
+            'before_start_at' => now('UTC')->toImmutable()->subMinute(),
             'before_end_at' => null,
-            'before_duration_minutes' => null,
-            'after_start_at' => now()->toImmutable(),
+            'after_start_at' => now('UTC')->toImmutable()->subMinutes(2),
             'after_end_at' => null,
-            'after_duration_minutes' => null,
-            'notes' => 'Waktu masuk ditetapkan berdasarkan pemeriksaan GA.',
-            'evidence' => ['source' => 'driver_chronology'],
-            'revised_at' => now()->toImmutable(),
+            'reason' => 'Waktu masuk ditetapkan berdasarkan pemeriksaan GA.',
+            'revised_at' => now('UTC')->toImmutable(),
         ];
     }
 }

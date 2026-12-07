@@ -46,7 +46,7 @@ class PresentationSeederTest extends TestCase
             $this->assertDatabaseHas('vehicles', ['id' => $driver->default_vehicle_id]);
         }
         $this->assertFalse(Schema::hasColumn('drivers', 'default_passenger_id'));
-        $this->assertSame(0, DB::table('passengers')->whereNull('mess_location_id')->orWhereNull('default_driver_id')->count());
+        $this->assertSame(0, DB::table('passengers')->whereNull('default_driver_id')->count());
         foreach (['work_sessions', 'return_assignments', 'attendance_events', 'attendance_revisions',
             'sync_events', 'audit_logs', 'report_runs', 'report_deliveries'] as $table) {
             $this->assertDatabaseCount($table, 0);

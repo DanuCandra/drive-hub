@@ -67,28 +67,32 @@ class SidebarPermissionsTest extends TestCase
         $this->assertSame('it', $it->fresh()->role);
     }
 
-    public function test_ga_can_view_permissions_when_granted_but_cannot_change_its_own_access(): void
+    public function test_obsolete_access_grant_cannot_open_it_only_permissions_or_smtp(): void
     {
         $this->grant(['access.view']);
         $this->actingAs(User::factory()->ga()->create());
-        $this->get('/admin/ga/access')->assertOk()->assertSee('data-can-edit="false"', false)
-            ->assertDontSee('id="permissions-save"', false)->assertDontSee('id="permissions-reset"', false);
-        $data = $this->getJson('/api/v1/admin/permissions/ga')->assertOk()->json('data');
-        $this->putJson('/api/v1/admin/permissions/ga', ['permissions' => AdminPermissions::abilities(), 'revision' => $data['revision']])->assertForbidden();
+        $this->get('/admin/ga/access')->assertNotFound();
+        $this->getJson('/api/v1/admin/permissions/ga')->assertForbidden();
+        $this->putJson('/api/v1/admin/permissions/ga', ['permissions' => AdminPermissions::abilities()])->assertForbidden();
+        $this->get('/admin/ga/settings')->assertNotFound();
+        $this->getJson('/api/v1/admin/settings/smtp')->assertForbidden();
         $this->assertDatabaseCount('role_permissions', 1);
     }
 
     public function test_catalog_uses_sidebar_groups_and_covers_admin_menus(): void
     {
+        $this->grant(['master.standards.view', 'attendance.review']);
         $this->actingAs(User::factory()->it()->create());
-        $response = $this->getJson('/api/v1/admin/permissions/ga')->assertOk();
+        $response = $this->getJson('/api/v1/admin/permissions/ga')->assertOk()->assertJsonPath('data.permissions', []);
         $groups = $response->json('data.groups');
         foreach (['master.accounts', 'master.drivers', 'master.passengers', 'master.vehicles', 'master.locations'] as $key) {
             $this->assertSame('Master Data', $groups[$key]['category']);
         }
-        foreach (['dashboard', 'services', 'attendance', 'reports', 'access', 'audit', 'settings'] as $key) {
+        foreach (['dashboard', 'services', 'attendance', 'reports', 'reports.monthly', 'audit', 'settings'] as $key) {
             $this->assertArrayHasKey($key, $groups);
         }
+        $this->assertArrayNotHasKey('access', $groups);
+        $this->assertArrayNotHasKey('master.standards', $groups);
     }
 
     public function test_revoking_last_master_menu_hides_the_whole_group_from_ga_sidebar(): void
@@ -111,9 +115,42 @@ class SidebarPermissionsTest extends TestCase
         $this->assertCount(2, $matches);
         $this->assertStringContainsString('/admin/ga/vehicles', $matches[1]);
         $this->assertStringContainsString('/admin/ga/account', $matches[1]);
-        $this->assertStringContainsString('/admin/ga/reports', $matches[1]);
+        $this->assertStringContainsString('/admin/ga/reports"', $matches[1]);
+        $this->assertStringNotContainsString('/admin/ga/reports-monthly"', $matches[1]);
         foreach (['accounts', 'drivers', 'access', 'audit', 'settings'] as $section) {
             $this->assertStringNotContainsString('/admin/ga/'.$section.'"', $matches[1]);
         }
+    }
+
+    public function test_daily_access_does_not_grant_monthly_access_or_export(): void
+    {
+        $this->grant(['reports.view', 'reports.export']);
+        $this->actingAs(User::factory()->ga()->create());
+
+        $navigation = $this->get('/admin/ga/account')->assertOk()->viewData('navigation');
+        $this->assertTrue($navigation->has('reports'));
+        $this->assertFalse($navigation->has('reports-monthly'));
+        $this->getJson('/api/v1/admin/reports/attendance/monthly')->assertForbidden();
+        $this->getJson('/api/v1/admin/reports/attendance/monthly/export')->assertForbidden();
+        $this->get('/admin/ga/reports/monthly/1')->assertForbidden();
+    }
+
+    public function test_it_changes_remove_ga_navigation_and_api_access_on_the_next_request(): void
+    {
+        $it = User::factory()->it()->create();
+        $ga = User::factory()->ga()->create();
+        $editUrl = '/api/v1/admin/permissions/ga';
+
+        $revision = $this->actingAs($it)->getJson($editUrl)->assertOk()->json('data.revision');
+        $saved = $this->putJson($editUrl, ['revision' => $revision, 'permissions' => ['master.vehicles.view']])->assertOk();
+        $this->withSession(['drivehub.auth_role' => 'ga'])->actingAs($ga)
+            ->get('/admin/ga/account')->assertSee('/admin/ga/vehicles');
+        $this->getJson('/api/v1/master/vehicles')->assertOk();
+
+        $this->withSession(['drivehub.auth_role' => 'it'])->actingAs($it)
+            ->putJson($editUrl, ['revision' => $saved->json('data.revision'), 'permissions' => []])->assertOk();
+        $this->withSession(['drivehub.auth_role' => 'ga'])->actingAs($ga)
+            ->get('/admin/ga/account')->assertDontSee('/admin/ga/vehicles');
+        $this->getJson('/api/v1/master/vehicles')->assertForbidden();
     }
 }

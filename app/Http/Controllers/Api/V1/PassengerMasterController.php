@@ -7,10 +7,8 @@ use App\Http\Requests\Api\V1\SavePassengerRequest;
 use App\Http\Resources\Api\V1\PassengerMasterResource;
 use App\Models\AuditLog;
 use App\Models\Driver;
-use App\Models\Location;
 use App\Models\Passenger;
 use App\Models\User;
-use App\PassengerStandardSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -22,29 +20,28 @@ use Illuminate\Validation\ValidationException;
 
 class PassengerMasterController extends Controller
 {
-    public function __construct(private readonly PassengerStandardSettings $standards) {}
+    private const array AUDIT_FIELDS = ['user_id', 'default_driver_id'];
 
     /** @return Builder<Passenger> */
-    private function query(Request $request): Builder
+    private function query(): Builder
     {
-        $query = Passenger::query()->whereHas('user', fn (Builder $user): Builder => $user->where('role', 'user'))->with(['user:id,nik,name', 'defaultDriver.user:id,nik,name', 'messLocation:id,name,type']);
-        if ($request->user()->can('master.standards.view')) {
-            $query->with('serviceStandard:id,passenger_id,outbound_minutes,return_minutes');
-        }
-
-        return $query;
+        return Passenger::query()
+            ->whereHas('user', fn (Builder $user): Builder => $user->where('role', 'user'))
+            ->with(['user:id,nik,name', 'defaultDriver.user:id,nik,name']);
     }
 
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('master.passengers.view'), 403, 'Akses tidak diizinkan.');
-        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'], 'sort' => ['nullable', 'in:name,nik'], 'direction' => ['nullable', 'in:asc,desc']]);
-        $query = $this->query($request);
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1', 'max:21474836'], 'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'], 'sort' => ['nullable', 'in:name,nik'], 'direction' => ['nullable', 'in:asc,desc']]);
+        $query = $this->query();
         $total = (clone $query)->count();
-        if (isset($filters['q']) && $filters['q'] !== '') {
-            $term = $this->term($filters['q']);
+        $keyword = trim($filters['q'] ?? '');
+        if ($keyword !== '') {
+            $term = $this->term($keyword);
             $query->where(function (Builder $search) use ($term): void {
-                $search->whereHas('user', fn (Builder $u): Builder => $u->whereRaw("name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("nik LIKE ? ESCAPE '!'", [$term]))->orWhereHas('defaultDriver.user', fn (Builder $u): Builder => $u->whereRaw("name LIKE ? ESCAPE '!'", [$term]))->orWhereHas('messLocation', fn (Builder $l): Builder => $l->whereRaw("name LIKE ? ESCAPE '!'", [$term]));
+                $search->whereHas('user', fn (Builder $user): Builder => $user->whereRaw("name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("nik LIKE ? ESCAPE '!'", [$term]))
+                    ->orWhereHas('defaultDriver.user', fn (Builder $driver): Builder => $driver->whereRaw("name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("nik LIKE ? ESCAPE '!'", [$term]));
             });
         }
         $sort = $filters['sort'] ?? 'name';
@@ -56,27 +53,31 @@ class PassengerMasterController extends Controller
     {
         abort_unless($request->user()->can('master.passengers.view'), 403, 'Akses tidak diizinkan.');
 
-        return (new PassengerMasterResource($this->query($request)->where('passengers.id', $passenger)->firstOrFail()))->response()->header('Cache-Control', 'no-store, private');
+        return (new PassengerMasterResource($this->query()->where('passengers.id', $passenger)->firstOrFail()))->response()->header('Cache-Control', 'no-store, private');
     }
 
     public function options(Request $request, string $type): JsonResponse
     {
-        abort_unless($request->user()->can('master.passengers.create') || $request->user()->can('master.passengers.edit'), 403, 'Akses tidak diizinkan.');
-        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1']]);
+        $actor = $request->user();
+        abort_unless($actor->can('master.passengers.create') || ($type !== 'accounts' && $actor->can('master.passengers.edit')), 403, 'Akses tidak diizinkan.');
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1', 'max:21474836']]);
         $query = match ($type) {
-            'accounts' => User::where('role', 'user')->whereDoesntHave('passenger'), 'drivers' => Driver::whereHas('user', fn (Builder $u): Builder => $u->where('role', 'driver'))->with('user:id,name,nik'), default => Location::where('type', 'MESS')
+            'accounts' => User::where('role', 'user')->whereDoesntHave('passenger'),
+            'drivers' => Driver::whereHas('user', fn (Builder $user): Builder => $user->where('role', 'driver'))->with('user:id,name,nik'),
         };
-        if (isset($filters['q']) && $filters['q'] !== '') {
-            $term = $this->term($filters['q']);
+        $keyword = trim($filters['q'] ?? '');
+        if ($keyword !== '') {
+            $term = $this->term($keyword);
             if ($type === 'drivers') {
                 $query->whereHas('user', fn (Builder $u): Builder => $u->where(fn (Builder $s): Builder => $s->whereRaw("name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("nik LIKE ? ESCAPE '!'", [$term])));
             } else {
-                $query->where(fn (Builder $s): Builder => $s->whereRaw("name LIKE ? ESCAPE '!'", [$term])->orWhereRaw(($type === 'accounts' ? 'nik' : 'code')." LIKE ? ESCAPE '!'", [$term]));
+                $query->where(fn (Builder $s): Builder => $s->whereRaw("name LIKE ? ESCAPE '!'", [$term])->orWhereRaw("nik LIKE ? ESCAPE '!'", [$term]));
             }
         }
-        $page = $query->orderBy($type === 'drivers' ? 'id' : 'name')->paginate(20);
+        $order = $type === 'drivers' ? User::select('name')->whereColumn('users.id', 'drivers.user_id') : 'name';
+        $page = $query->orderBy($order)->orderBy('id')->simplePaginate(20);
 
-        return response()->json(['data' => $page->getCollection()->map(fn (User|Driver|Location $item): array => ['id' => (string) $item->id, 'text' => $item instanceof Driver ? $item->user->name.' - '.$item->user->nik : ($item instanceof User ? $item->name.' - '.$item->nik : $item->name)])->values()->all(), 'meta' => ['has_more' => $page->hasMorePages()]])->header('Cache-Control', 'no-store, private');
+        return response()->json(['data' => $page->getCollection()->map(fn (User|Driver $item): array => ['id' => (string) $item->id, 'text' => $item instanceof Driver ? $item->user->name.' - '.$item->user->nik : $item->name.' - '.$item->nik])->values()->all(), 'meta' => ['has_more' => $page->hasMorePages()]])->header('Cache-Control', 'no-store, private');
     }
 
     public function store(SavePassengerRequest $request): JsonResponse
@@ -93,13 +94,7 @@ class PassengerMasterController extends Controller
     {
         try {
             $record = DB::transaction(function () use ($request, $id): Passenger {
-                $actor = $this->authorizeMutation($request, $id ? 'edit' : 'create');
-                $durations = $request->input('default_origin_type') === 'AST'
-                    ? $request->safe()->only(PassengerStandardSettings::FIELDS)
-                    : [];
-                if ($durations !== []) {
-                    abort_unless($actor->can('master.passengers.view') && $actor->can('master.standards.view'), 403, 'Akses tidak diizinkan.');
-                }
+                $this->authorizeMutation($request, $id ? 'edit' : 'create');
                 $userId = $id ? Passenger::findOrFail($id)->user_id : $request->validated('user_id');
                 $account = User::lockForUpdate()->findOrFail($userId);
                 if ($account->role !== 'user') {
@@ -109,55 +104,22 @@ class PassengerMasterController extends Controller
                 if ($id) {
                     $this->checkRevision($request, $record);
                 }
-                $messId = $request->validated('mess_location_id');
-                if ($messId !== null && ! Location::whereKey($messId)->where('type', 'MESS')->lockForUpdate()->first()) {
-                    throw ValidationException::withMessages(['mess_location_id' => 'Pilih lokasi MESS yang tersedia.']);
-                }
                 $driverId = $request->validated('default_driver_id');
                 if ($driverId !== null && ! Driver::whereKey($driverId)->whereHas('user', fn (Builder $u): Builder => $u->where('role', 'driver'))->lockForUpdate()->first()) {
                     throw ValidationException::withMessages(['default_driver_id' => 'Driver tidak tersedia.']);
                 }
-                $fields = ['user_id', 'default_driver_id', 'default_origin_type', 'mess_location_id', 'pickup_time'];
-                $before = $id ? $record->only($fields) : null;
-                $originChanged = $id !== null && $record->default_origin_type !== $request->validated('default_origin_type');
-                $standard = $id !== null && ($originChanged || $durations !== [])
-                    ? $record->serviceStandard()->lockForUpdate()->first()
-                    : null;
-                if ($id !== null && $durations !== []) {
-                    abort_unless(hash_equals(PassengerStandardSettings::revision($record, $standard), $request->validated('standard_revision', '')), 409, 'Standar waktu telah berubah. Tutup formulir lalu muat ulang data.');
-                }
-                if ($originChanged && $standard) {
-                    abort_unless($actor->can('master.standards.delete'), 403, 'Izin menghapus standar waktu diperlukan untuk mengganti asal kendaraan.');
-                    AuditLog::create([
-                        'actor_user_id' => $request->user()->id,
-                        'actor_role' => $request->user()->role,
-                        'action' => 'master.standards.deleted',
-                        'subject_type' => $standard::class,
-                        'subject_id' => $standard->id,
-                        'before_values' => $standard->only(['passenger_id', 'outbound_minutes', 'return_minutes']),
-                        'after_values' => null,
-                        'ip_address' => $request->ip(),
-                        'user_agent' => $request->userAgent(),
-                        'occurred_at' => now(),
-                    ]);
-                    $standard->delete();
-                    $standard = null;
-                }
-                $record->fill($request->safe()->only(['default_driver_id', 'default_origin_type', 'mess_location_id']));
-                $record->pickup_time = $request->validated('pickup_time') === null ? null : $request->validated('pickup_time').':00';
+                $before = $id ? $record->only(self::AUDIT_FIELDS) : null;
+                $record->default_driver_id = $driverId;
                 $record->save();
-                $this->audit($request, $record, $id ? 'updated' : 'created', $before, $record->only($fields));
-                if ($durations !== []) {
-                    $this->standards->save($request, $actor, $record, $standard, $durations);
-                }
+                $this->audit($request, $record, $id ? 'updated' : 'created', $before, $record->only(self::AUDIT_FIELDS));
 
-                return $record;
+                return $this->query()->whereKey($record->id)->firstOrFail();
             }, 3);
         } catch (UniqueConstraintViolationException $exception) {
             abort(409, 'Akun ini sudah memiliki profil User. Muat ulang data.');
         }
 
-        return new PassengerMasterResource($this->query($request)->where('passengers.id', $record->id)->firstOrFail());
+        return new PassengerMasterResource($record);
     }
 
     public function destroy(Request $request, string $passenger): Response
@@ -169,25 +131,25 @@ class PassengerMasterController extends Controller
                 $this->authorizeMutation($request, 'delete');
                 $record = Passenger::lockForUpdate()->findOrFail($passenger);
                 $this->checkRevision($request, $record);
-                $before = $record->only(['user_id', 'default_driver_id', 'default_origin_type', 'mess_location_id', 'pickup_time']);
+                $before = $record->only(self::AUDIT_FIELDS);
                 $record->delete();
                 $this->audit($request, $record, 'deleted', $before, null);
             }, 3);
         } catch (QueryException $exception) {
             if (in_array((string) $exception->getCode(), ['23000', '19'], true)) {
-                abort(409, 'User masih terhubung ke standar waktu atau riwayat operasional. Sesuaikan relasinya terlebih dahulu.');
-            }throw $exception;
+                abort(409, 'User masih tercatat di riwayat absensi. Nonaktifkan akun jika sudah tidak digunakan.');
+            }
+            throw $exception;
         }
 
         return response()->noContent();
     }
 
-    private function authorizeMutation(Request $request, string $action): User
+    private function authorizeMutation(Request $request, string $action): void
     {
         $actor = User::findOrFail($request->user()->id);
         abort_unless($actor->role === $request->user()->role && $actor->can('master.passengers.'.$action), 403, 'Akses tidak diizinkan.');
 
-        return $actor;
     }
 
     private function checkRevision(Request $request, Passenger $passenger): void

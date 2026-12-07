@@ -9,7 +9,7 @@ class AttendanceCorrection
     public function revision(object $session, int $number): string
     {
         return hash_hmac('sha256', json_encode([
-            'id' => (string) $session->id, 'status' => $session->status,
+            'id' => (string) $session->id,
             'lock_version' => (int) $session->lock_version, 'revision_number' => $number,
             'recognized' => $this->times($session),
         ], JSON_THROW_ON_ERROR), config('app.key'));

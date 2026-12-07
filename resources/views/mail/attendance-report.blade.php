@@ -24,7 +24,6 @@
                         @endif
                         <tr><th scope="row" align="left" style="padding:10px 0;border-top:1px solid #dde4eb;font-weight:normal;">Absensi selesai</th><td align="right" style="padding:10px 0 10px 12px;border-top:1px solid #dde4eb;font-weight:bold;">{{ $reportSummary['completed'] }}</td></tr>
                         <tr><th scope="row" align="left" style="padding:10px 0;border-top:1px solid #dde4eb;font-weight:normal;">Belum absen pulang</th><td align="right" style="padding:10px 0 10px 12px;border-top:1px solid #dde4eb;font-weight:bold;">{{ $reportSummary['open'] }}</td></tr>
-                        <tr><th scope="row" align="left" style="padding:10px 0;border-top:1px solid #dde4eb;font-weight:normal;">Perlu ditinjau</th><td align="right" style="padding:10px 0 10px 12px;border-top:1px solid #dde4eb;font-weight:bold;">{{ $reportSummary['flagged'] }}</td></tr>
                         <tr><th scope="row" align="left" style="padding:10px 0;border-top:1px solid #dde4eb;border-bottom:1px solid #dde4eb;font-weight:normal;">Total waktu kerja</th><td align="right" style="padding:10px 0 10px 12px;border-top:1px solid #dde4eb;border-bottom:1px solid #dde4eb;color:#183153;font-weight:bold;">{{ $totalWork }}</td></tr>
                     </table>
                 @else
@@ -32,12 +31,6 @@
                 @endif
                 <h2 style="margin:24px 0 4px;color:#183153;font-size:15px;">Lampiran Excel</h2>
                 <p style="margin:0;font-size:13px;color:#47576a;overflow-wrap:anywhere;word-break:break-word;">{{ $filename }}</p>
-                @if ($monthly)
-                    <p style="margin:8px 0 0;font-size:13px;color:#47576a;">Setiap lembar driver memuat rincian harian dan total waktu kerja tiap bulan.</p>
-                @endif
-                @if ($reportSummary['flagged'] > 0)
-                    <p style="margin:8px 0 0;font-size:13px;color:#47576a;">Baris merah menandai selisih pulang yang perlu ditinjau.</p>
-                @endif
             </td></tr>
             <tr><td style="padding:14px 24px;border-top:1px solid #dde4eb;background:#fafbfc;color:#47576a;font-size:12px;">Dikirim otomatis oleh AST DriveHub.</td></tr>
         </table>

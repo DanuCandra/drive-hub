@@ -57,7 +57,7 @@ class VehicleMasterTest extends TestCase
 
     public static function refusedRoles(): array
     {
-        return [['driver'], ['user'], ['ga']];
+        return [['driver'], ['user'], ['ga'], ['security']];
     }
 
     public function test_it_can_create_update_and_delete_an_unused_vehicle_with_audit_trail(): void
@@ -81,6 +81,7 @@ class VehicleMasterTest extends TestCase
         Vehicle::factory()->create(['plate_number' => 'H 3000 AB', 'model' => 'Promo 100%']);
         $this->getJson('/api/v1/master/vehicles?q=Toyota&sort=plate_number&direction=desc&per_page=10')->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.plate_number', 'H 3000 AB')->assertJsonPath('meta.total', 2)->assertJsonPath('meta.unfiltered_total', 3);
         $this->getJson('/api/v1/master/vehicles?q=100%25')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/master/vehicles?q=h-1000-ab')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.plate_number', 'H 1000 AB');
         $this->getJson('/api/v1/master/vehicles?q=not-found')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/master/vehicles?sort=invalid&direction=invalid&per_page=999')->assertUnprocessable()->assertJsonValidationErrors(['sort', 'direction', 'per_page']);
     }
@@ -90,6 +91,7 @@ class VehicleMasterTest extends TestCase
         $this->actingAs(User::factory()->it()->create());
         Vehicle::factory()->create(['plate_number' => 'H 9999 TS']);
         $this->postJson('/api/v1/master/vehicles', $this->values(['plate_number' => 'h9999ts', 'is_active' => true]))->assertUnprocessable()->assertJsonValidationErrors(['plate_number', 'is_active']);
+        $this->postJson('/api/v1/master/vehicles', $this->values(['plate_number' => 'h-9999-ts']))->assertUnprocessable()->assertJsonValidationErrors('plate_number');
         $this->postJson('/api/v1/master/vehicles', [])->assertUnprocessable()->assertJsonValidationErrors(['plate_number', 'brand', 'model']);
         $this->postJson('/api/v1/master/vehicles', $this->values(['plate_number' => '<invalid>', 'brand' => str_repeat('A', 81), 'model' => str_repeat('B', 101)]))->assertUnprocessable()->assertJsonValidationErrors(['plate_number', 'brand', 'model']);
         $this->assertDatabaseCount('vehicles', 1);
@@ -122,7 +124,7 @@ class VehicleMasterTest extends TestCase
         $this->seed(ScenarioSeeder::class);
         $actor = User::where('role', 'it')->firstOrFail();
         $this->actingAs($actor);
-        $vehicle = Vehicle::findOrFail(DB::table('work_session_services')->value('vehicle_id'));
+        $vehicle = Vehicle::findOrFail(DB::table('return_assignments')->value('vehicle_id'));
         Driver::where('default_vehicle_id', $vehicle->id)->update(['default_vehicle_id' => null]);
         $this->deleteJson('/api/v1/master/vehicles/'.$vehicle->id, ['revision' => VehicleResource::revision($vehicle)])->assertConflict();
         $this->assertDatabaseHas('vehicles', ['id' => $vehicle->id]);

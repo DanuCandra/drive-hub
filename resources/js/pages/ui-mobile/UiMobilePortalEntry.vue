@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
+import UiMobileDriverClockIn from '@/components/app/UiMobileDriverClockIn.vue';
+import UiMobileDriverReturn from '@/components/app/UiMobileDriverReturn.vue';
 import UiMobileGreeting from '@/components/app/UiMobileGreeting.vue';
 import UiMobileHomeMotion from '@/components/app/UiMobileHomeMotion.vue';
-import UiMobileState from '@/components/app/UiMobileState.vue';
+import UiMobileUserClockOut from '@/components/app/UiMobileUserClockOut.vue';
 import { useAuthStore } from '@/stores/auth';
 
 const props = defineProps<{
-    section: 'home' | 'service' | 'history';
+    section: 'home' | 'service';
     portal: 'driver' | 'user';
 }>();
 const auth = useAuthStore();
@@ -23,16 +25,11 @@ onUnmounted(() => clearInterval(clock));
     <section v-if="section === 'home'" class="ui-mobile-dashboard">
         <UiMobileGreeting :name="auth.account?.name ?? 'DriveHub'" :now="now" />
         <UiMobileHomeMotion area="content" class="ui-mobile-dashboard-content">
-            <UiMobileState
-                state="empty"
-                :title="portal === 'driver' ? 'Clock In belum tersedia' : 'Clock Out belum tersedia'"
-            />
+            <UiMobileDriverClockIn v-if="portal === 'driver'" />
+            <UiMobileUserClockOut v-else />
         </UiMobileHomeMotion>
     </section>
-    <section v-else class="ui-mobile-standard">
-        <UiMobileState
-            state="empty"
-            :title="section === 'service' ? 'Drive In belum tersedia' : 'Riwayat belum tersedia'"
-        />
+    <section v-else-if="portal === 'driver'" class="ui-mobile-standard">
+        <UiMobileDriverReturn />
     </section>
 </template>

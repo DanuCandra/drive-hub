@@ -18,6 +18,8 @@ class User extends Authenticatable
 {
     public const array ROLES = ['driver', 'user', 'ga', 'it', 'security'];
 
+    public const array ROLES_MANAGED_BY_GA = ['driver', 'user', 'ga'];
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 

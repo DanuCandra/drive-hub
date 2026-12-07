@@ -48,8 +48,8 @@ const router = createRouter({
                 {
                     path: 'riwayat',
                     name: `${portal}-live-history`,
-                    component: portalEntry,
-                    props: { section: 'history', portal },
+                    component: () => import('@/pages/ui-mobile/UiMobileLiveHistoryPage.vue'),
+                    props: { portal },
                     meta: { section: 'history', title: 'Riwayat' },
                 },
                 {

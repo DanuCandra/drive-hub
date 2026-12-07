@@ -14,7 +14,7 @@ class AttendanceReportWorkbook
 
     private const string PACKAGE_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
-    /** @param list<array{name: string, headers: list<string>, widths: list<int>, duration_column: int, rows: iterable<array{list<string|int|float|null>, bool}>}> $sheets */
+    /** @param list<array{name: string, headers: list<string>, widths: list<int>, duration_column: int, rows: iterable<list<string|int|float|null>>}> $sheets */
     public function write(array $sheets, string $range): string
     {
         $result = $this->temporaryFile();
@@ -68,7 +68,7 @@ class AttendanceReportWorkbook
         }
     }
 
-    /** @param array{name: string, headers: list<string>, widths: list<int>, duration_column: int, rows: iterable<array{list<string|int|float|null>, bool}>} $sheet */
+    /** @param array{name: string, headers: list<string>, widths: list<int>, duration_column: int, rows: iterable<list<string|int|float|null>>} $sheet */
     private function writeSheet(string $path, array $sheet, string $range): void
     {
         $xml = new XMLWriter;
@@ -89,11 +89,11 @@ class AttendanceReportWorkbook
         $this->row($xml, 1, ['Periode', $range], 0);
         $this->row($xml, 2, $sheet['headers'], 1);
         $rowNumber = 2;
-        foreach ($sheet['rows'] as [$values, $flagged]) {
-            $this->row($xml, ++$rowNumber, $values, $flagged ? 3 : 0, $sheet['duration_column']);
+        foreach ($sheet['rows'] as $values) {
+            $this->row($xml, ++$rowNumber, $values, 0, $sheet['duration_column']);
         }
         $xml->endElement();
-        $lastColumn = chr(64 + count($sheet['headers']));
+        $lastColumn = $this->columnName(count($sheet['headers']) - 1);
         $xml->writeRaw("<autoFilter ref=\"A2:$lastColumn$rowNumber\"/>");
         $xml->endDocument();
         $xml->flush();
@@ -106,8 +106,8 @@ class AttendanceReportWorkbook
         $xml->writeAttribute('r', (string) $number);
         foreach ($values as $index => $value) {
             $xml->startElement('c');
-            $xml->writeAttribute('r', chr(65 + $index).$number);
-            $xml->writeAttribute('s', (string) ($index === $durationColumn ? ($style === 3 ? 4 : 2) : $style));
+            $xml->writeAttribute('r', $this->columnName($index).$number);
+            $xml->writeAttribute('s', (string) ($index === $durationColumn ? 2 : $style));
             if (is_string($value)) {
                 $xml->writeAttribute('t', 'inlineStr');
                 $xml->startElement('is');
@@ -122,6 +122,17 @@ class AttendanceReportWorkbook
             $xml->endElement();
         }
         $xml->endElement();
+    }
+
+    private function columnName(int $index): string
+    {
+        $name = '';
+        do {
+            $name = chr(65 + $index % 26).$name;
+            $index = intdiv($index, 26) - 1;
+        } while ($index >= 0);
+
+        return $name;
     }
 
     private function temporaryFile(): string
@@ -140,15 +151,13 @@ class AttendanceReportWorkbook
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
     <numFmts count="1"><numFmt numFmtId="164" formatCode="[h]:mm"/></numFmts>
     <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
-    <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFCE8E6"/><bgColor indexed="64"/></patternFill></fill></fills>
+    <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
     <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
     <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-    <cellXfs count="5">
+    <cellXfs count="3">
         <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
         <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
         <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
-        <xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/>
-        <xf numFmtId="164" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/>
     </cellXfs>
     <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>

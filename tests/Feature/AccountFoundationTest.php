@@ -3,13 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Driver;
-use App\Models\Location;
 use App\Models\Passenger;
 use App\Models\User;
 use App\Models\Vehicle;
 use Database\Seeders\DevelopmentSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -44,7 +44,7 @@ class AccountFoundationTest extends TestCase
                 ->assertJsonCount(0, 'data.driver.default_passengers')->assertJsonPath('data.passenger', null);
         } elseif ($role === 'user') {
             $profile->assertJsonPath('data.passenger.default_driver.nik', 'DRV003')
-                ->assertJsonPath('data.passenger.mess.name', 'MESS Harada')->assertJsonPath('data.driver', null);
+                ->assertJsonMissingPath('data.passenger.mess')->assertJsonPath('data.driver', null);
         } else {
             $profile->assertExactJson(['data' => ['role' => $role, 'driver' => null, 'passenger' => null]]);
         }
@@ -107,7 +107,7 @@ class AccountFoundationTest extends TestCase
         $driver->update(['default_vehicle_id' => $replacement->id]);
 
         $this->actingAs($passenger->user)->getJson('/api/v1/auth/profile')->assertOk()
-            ->assertJsonPath('data.passenger.mess.id', (string) $passenger->mess_location_id)
+            ->assertJsonMissingPath('data.passenger.mess')
             ->assertJsonMissingPath('data.passenger.pickup_time')
             ->assertJsonMissingPath('data.passenger.origin_type')
             ->assertJsonPath('data.passenger.default_driver.nik', $driver->user->nik)
@@ -127,15 +127,11 @@ class AccountFoundationTest extends TestCase
         $this->assertTrue($passenger->fresh()->defaultDriver->is($second));
     }
 
-    public function test_mess_location_and_passenger_have_the_same_assignment(): void
+    public function test_user_location_is_not_a_master_data_field(): void
     {
-        $this->seed(DevelopmentSeeder::class);
-        $location = Location::where('code', 'MESS-HARADA')->firstOrFail();
-        $passenger = $location->passengers->sole();
+        Passenger::factory()->create();
 
-        $this->assertTrue($passenger->messLocation->is($location));
-        $this->assertSame('USR005', $passenger->user->nik);
-        $this->assertSame('MESS', $location->type);
+        $this->assertFalse(Schema::hasColumn('passengers', 'mess_location_id'));
     }
 
     public function test_guest_and_disabled_accounts_cannot_read_profiles(): void

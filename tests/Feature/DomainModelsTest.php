@@ -52,8 +52,8 @@ class DomainModelsTest extends TestCase
     public function test_default_driver_and_passenger_are_independent_nonexclusive_preferences(): void
     {
         $first = Driver::factory()->create();
-        $second = Driver::factory()->mess()->create();
-        $passenger = Passenger::factory()->mess()->for($second, 'defaultDriver')->create();
+        $second = Driver::factory()->withDefaultPassenger()->create();
+        $passenger = Passenger::factory()->for($second, 'defaultDriver')->create();
         $first->update(['default_passenger_id' => $passenger->getKey()]);
         $second->update(['default_passenger_id' => $passenger->getKey()]);
 

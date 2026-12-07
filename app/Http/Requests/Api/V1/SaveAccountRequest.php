@@ -27,11 +27,14 @@ class SaveAccountRequest extends FormRequest
     {
         $rules = [
             'nik' => ['required', 'string', 'max:50', Rule::unique('users', 'nik')->ignore($this->route('account'))],
-            'name' => ['required', 'string', 'max:255'], 'role' => ['required', Rule::in($this->user()->role === 'it' ? User::ROLES : ['ga', 'driver', 'user'])],
+            'name' => ['required', 'string', 'max:255'], 'role' => ['required', Rule::in($this->user()->role === 'it' ? User::ROLES : User::ROLES_MANAGED_BY_GA)],
             'is_active' => ['required', 'boolean'],
-            'password' => [$this->isMethod('POST') ? 'required' : 'nullable', 'string', 'min:8', 'max:72', function (string $attribute, mixed $value, Closure $fail): void {
+            'password' => ['bail', $this->isMethod('POST') ? 'required' : 'nullable', 'string', 'min:8', 'max:72', function (string $attribute, string $value, Closure $fail): void {
                 if (strlen($value) > 72) {
                     $fail('Kata sandi maksimal 72 byte.');
+                }
+                if (str_contains($value, "\0")) {
+                    $fail('Kata sandi mengandung karakter yang tidak didukung.');
                 }
             }],
             'revision' => [$this->isMethod('POST') ? 'prohibited' : 'required', 'string', 'size:64'],
@@ -45,7 +48,7 @@ class SaveAccountRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['required' => ':attribute wajib diisi.', 'unique' => ':attribute sudah digunakan.', 'min.string' => ':attribute minimal :min karakter.', 'max.string' => ':attribute maksimal :max karakter.', 'in' => ':attribute tidak sesuai.', 'prohibited' => ':attribute tidak dapat diubah melalui formulir ini.'];
+        return ['required' => ':attribute wajib diisi.', 'string' => ':attribute harus berupa teks.', 'unique' => ':attribute sudah digunakan.', 'min.string' => ':attribute minimal :min karakter.', 'max.string' => ':attribute maksimal :max karakter.', 'in' => ':attribute tidak sesuai.', 'prohibited' => ':attribute tidak dapat diubah melalui formulir ini.'];
     }
 
     public function attributes(): array

@@ -24,15 +24,10 @@ class AccountProfileResource extends JsonResource
                     'id' => (string) $passenger->id,
                     'nik' => (string) $passenger->user->nik,
                     'name' => $passenger->user->name,
-                    'mess_name' => $passenger->messLocation?->name,
                 ])->values()->all(),
             ],
             'passenger' => $passenger === null ? null : [
                 'id' => (string) $passenger->id,
-                'mess' => $passenger->messLocation === null ? null : [
-                    'id' => (string) $passenger->messLocation->id,
-                    'name' => $passenger->messLocation->name,
-                ],
                 'default_driver' => $passenger->defaultDriver === null ? null : [
                     'id' => (string) $passenger->defaultDriver->id,
                     'nik' => (string) $passenger->defaultDriver->user->nik,

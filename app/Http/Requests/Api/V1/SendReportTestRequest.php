@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\AdminPermissions;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -12,7 +13,9 @@ class SendReportTestRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can(['settings.view', 'settings.edit', 'reports.view', 'reports.export']) ?? false;
+        $group = AdminPermissions::reportGroup((string) $this->route('frequency'));
+
+        return $this->user()?->can(['settings.test', "$group.view", "$group.export"]) ?? false;
     }
 
     /**

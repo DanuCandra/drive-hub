@@ -26,8 +26,10 @@ class ListAdminAttendanceRequest extends FormRequest
             'date_from' => ['required', 'date_format:Y-m-d'],
             'date_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'driver_id' => ['nullable', 'integer', 'min:1', 'exists:drivers,id'],
-            'status' => ['nullable', 'in:open,completed,cancelled'],
-            'early_status' => ['nullable', 'in:pending,approved,rejected'],
+            'vehicle_id' => ['nullable', 'integer', 'min:1', 'exists:vehicles,id'],
+            'location_id' => ['nullable', 'integer', 'min:1', 'exists:locations,id'],
+            'destination' => ['nullable', 'in:AST,MESS'],
+            'status' => ['nullable', 'in:open,completed'],
             'q' => ['nullable', 'string', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'in:10,25,50,100'],
@@ -46,6 +48,9 @@ class ListAdminAttendanceRequest extends FormRequest
             'date_to.date_format' => 'Tanggal sampai tidak valid.',
             'date_to.after_or_equal' => 'Tanggal sampai harus sama atau setelah tanggal mulai.',
             'driver_id.exists' => 'Driver tidak ditemukan.',
+            'vehicle_id.exists' => 'Kendaraan tidak ditemukan.',
+            'location_id.exists' => 'Lokasi absensi tidak ditemukan.',
+            'destination.in' => 'Jalur pulang tidak valid.',
             'status.in' => 'Status absensi tidak valid.',
         ];
     }

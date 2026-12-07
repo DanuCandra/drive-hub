@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -24,18 +25,20 @@ class AdminAccountController extends Controller
         abort_unless($request->user()->can('master.accounts.view'), 403, 'Akses tidak diizinkan.');
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'], 'role' => ['nullable', Rule::in(User::ROLES)],
-            'active' => ['nullable', 'boolean'], 'page' => ['nullable', 'integer', 'min:1'],
+            'active' => ['nullable', 'boolean'], 'page' => ['nullable', 'integer', 'min:1', 'max:21474836'],
             'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'],
             'sort' => ['nullable', 'in:nik,name,role,is_active'], 'direction' => ['nullable', 'in:asc,desc'],
         ]);
         $query = User::query();
         if ($request->user()->role !== 'it') {
-            $query->whereIn('role', ['ga', 'driver', 'user']);
+            $query->whereIn('role', User::ROLES_MANAGED_BY_GA);
         }
         $unfilteredTotal = (clone $query)->count();
-        if (! empty($filters['q'])) {
-            $term = '%'.str_replace(['[', '%', '_'], ['[[]', '[%]', '[_]'], $filters['q']).'%';
-            $query->where(fn (Builder $q): Builder => $q->where('nik', 'like', $term)->orWhere('name', 'like', $term));
+        $search = trim($filters['q'] ?? '');
+        if ($search !== '') {
+            $term = '%'.str_replace(['!', '%', '_', '['], ['!!', '!%', '!_', '!['], $search).'%';
+            $query->where(fn (Builder $query): Builder => $query->whereRaw("nik LIKE ? ESCAPE '!'", [$term])
+                ->orWhereRaw("name LIKE ? ESCAPE '!'", [$term]));
         }
         if (! empty($filters['role'])) {
             $query->where('role', $filters['role']);
@@ -90,12 +93,16 @@ class AdminAccountController extends Controller
                     $account->driver()->delete();
                     $account->passenger()->delete();
                 }
-                if ($request->filled('password')) {
-                    $values['password'] = $request->validated('password');
+                $passwordChanged = $request->filled('password');
+                if ($passwordChanged) {
+                    $values['password'] = Hash::make($request->validated('password'));
                     $values['remember_token'] = null;
                 }
                 $account->forceFill($values)->save();
-                $this->audit($request, $account, $id ? 'updated' : 'created', $before, $account->only(['nik', 'name', 'role', 'is_active']));
+                $this->audit($request, $account, $id ? 'updated' : 'created', $before, [
+                    ...$account->only(['nik', 'name', 'role', 'is_active']),
+                    'password_changed' => $passwordChanged,
+                ]);
 
                 return $account;
             }, 3);
@@ -145,12 +152,12 @@ class AdminAccountController extends Controller
         User::where('role', 'it')->orderBy('id')->lockForUpdate()->get(['id']);
         $actor = User::findOrFail($request->user()->id);
         $action = $request->isMethod('POST') ? 'create' : ($request->isMethod('DELETE') ? 'delete' : 'edit');
-        abort_unless($actor->can('master.accounts.'.$action), 403);
+        abort_unless($actor->role === $request->user()->role && $actor->can('master.accounts.'.$action), 403);
     }
 
     private function authorizeTarget(Request $request, User $account): void
     {
-        abort_unless($request->user()->role === 'it' || in_array($account->role, ['ga', 'driver', 'user'], true), 403, 'Akun ini hanya dapat dikelola oleh IT.');
+        abort_unless($request->user()->role === 'it' || in_array($account->role, User::ROLES_MANAGED_BY_GA, true), 403, 'Akun ini hanya dapat dikelola oleh IT.');
     }
 
     private function checkRevision(Request $request, User $account): void

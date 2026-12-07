@@ -47,8 +47,8 @@ class AdminWorkspaceTest extends TestCase
     public static function workspacePages(): array
     {
         return [
-            'IT home' => ['it', '', 'Ringkasan'], 'IT account' => ['it', '/account', 'Ganti kata sandi'],
-            'GA home' => ['ga', '', 'Ringkasan'], 'GA account' => ['ga', '/account', 'Ganti kata sandi'],
+            'IT home' => ['it', '', 'Dashboard'], 'IT account' => ['it', '/account', 'Ganti kata sandi'],
+            'GA home' => ['ga', '', 'Dashboard'], 'GA account' => ['ga', '/account', 'Ganti kata sandi'],
             'Security home' => ['security', '', 'Clock Out'], 'Security account' => ['security', '/account', 'Ganti kata sandi'],
         ];
     }
@@ -66,12 +66,12 @@ class AdminWorkspaceTest extends TestCase
         return ['Driver' => ['driver', 'it'], 'User' => ['user', 'ga'], 'GA to IT' => ['ga', 'it'], 'IT to GA' => ['it', 'ga'], 'Security to IT' => ['security', 'it'], 'Security to GA' => ['security', 'ga'], 'IT to Security' => ['it', 'security'], 'GA to Security' => ['ga', 'security'], 'Driver to Security' => ['driver', 'security'], 'User to Security' => ['user', 'security']];
     }
 
-    public function test_security_shell_has_only_clock_out_and_account_and_cannot_use_admin_apis(): void
+    public function test_security_shell_has_clock_out_history_and_account_without_admin_access(): void
     {
         $this->actingAs(User::factory()->security()->create());
 
         $response = $this->get('/admin/security')->assertOk()->assertDontSee('id="admin-summary"', false);
-        $this->assertSame(['overview', 'account'], $response->viewData('navigation')->keys()->all());
+        $this->assertSame(['overview', 'history', 'account'], $response->viewData('navigation')->keys()->all());
         $this->get('/admin/security/reports')->assertNotFound();
         $this->getJson('/api/v1/admin/overview')->assertForbidden();
         $this->getJson('/api/v1/master/accounts')->assertForbidden();
@@ -96,11 +96,15 @@ class AdminWorkspaceTest extends TestCase
     {
         $account = User::factory()->it()->create();
         $response = $this->actingAs($account)->get('/admin/it')->assertOk();
-        foreach (['services', 'attendance', 'users', 'locations', 'reports', 'audit', 'report-schedules'] as $section) {
+        foreach (['audit'] as $section) {
             $response->assertDontSee('href="'.route('admin.workspace', ['role' => 'it', 'section' => $section]).'"', false);
             $this->get('/admin/it/'.$section)->assertNotFound();
         }
-        $response->assertSee('data-search-label="ringkasan"', false)
+        $response->assertSee('data-search-label="dashboard"', false)
+            ->assertSee('data-search-label="sesi aktif"', false)
+            ->assertSee('data-search-label="absensi driver"', false)
+            ->assertSee('data-search-label="laporan harian"', false)
+            ->assertSee('data-search-label="rekap bulanan"', false)
             ->assertSee('data-search-label="akun saya"', false)
             ->assertSee('data-search-label="driver"', false)
             ->assertSee('href="'.route('admin.workspace', ['role' => 'it', 'section' => 'settings']).'"', false);

@@ -40,7 +40,7 @@ class RolePermissionTest extends TestCase
 
     public static function unprivilegedRoles(): array
     {
-        return [['ga'], ['driver'], ['user']];
+        return [['ga'], ['driver'], ['user'], ['security']];
     }
 
     public function test_it_can_save_permissions_and_ga_gates_apply_them_immediately(): void
@@ -78,7 +78,7 @@ class RolePermissionTest extends TestCase
     {
         $this->actingAs(User::factory()->it()->create());
         $revision = $this->getJson('/api/v1/admin/permissions/ga')->json('data.revision');
-        foreach ([['access.edit'], ['dashboard.view', 'dashboard.view'], ['master.vehicles.edit']] as $permissions) {
+        foreach ([['access.view'], ['master.standards.view'], ['attendance.review'], ['dashboard.view', 'dashboard.view'], ['master.vehicles.edit'], ['reports.monthly.export', 'reports.view'], ['named' => 'dashboard.view']] as $permissions) {
             $this->putJson('/api/v1/admin/permissions/ga', ['permissions' => $permissions, 'revision' => $revision])->assertUnprocessable();
         }
         $this->putJson('/api/v1/admin/permissions/ga', ['permissions' => [], 'revision' => $revision, 'role' => 'it'])->assertUnprocessable();
@@ -89,7 +89,7 @@ class RolePermissionTest extends TestCase
     public function test_revoked_ga_permissions_block_master_api_reads_and_writes(): void
     {
         $this->actingAs(User::factory()->ga()->create());
-        foreach (['drivers', 'passengers', 'vehicles', 'standards'] as $entity) {
+        foreach (['drivers', 'passengers', 'vehicles', 'locations'] as $entity) {
             $base = '/api/v1/master/'.$entity;
             $this->getJson($base)->assertForbidden();
             $this->getJson($base.'/999')->assertForbidden();

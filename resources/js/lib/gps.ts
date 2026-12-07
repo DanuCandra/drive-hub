@@ -14,25 +14,26 @@ export interface GpsFix {
     captured_at: string;
 }
 export interface LocationCheck {
-    clock_in_opens_at: string | null;
-    clock_in_available: boolean;
-    early_clock_in_available: boolean;
-    status: 'inside' | 'outside' | 'uncertain' | 'unconfigured';
-    location: {
-        id: string;
-        name: string;
-        type: 'AST' | 'MESS';
-        distance_meters: number;
-        radius_meters: number;
-        inside_radius: boolean;
-        accuracy_overlaps_boundary: boolean;
-    } | null;
-    accuracy_meters: number;
-    captured_at: string;
-    checked_at: string;
+    status: 'inside' | 'outside' | 'uncertain' | 'ambiguous' | 'unconfigured';
+    location_name: string | null;
+    nearest_location_name: string | null;
     valid_for_seconds: number;
-    attendance_recorded: false;
 }
+
+export function attendanceLocationDeadline(
+    result: LocationCheck,
+    requestedAt: number,
+    receivedAt: number,
+): number | null {
+    const expiresAt = requestedAt + result.valid_for_seconds * 1000;
+    return result.status === 'inside' &&
+        result.location_name &&
+        Number.isFinite(expiresAt) &&
+        expiresAt > receivedAt
+        ? expiresAt
+        : null;
+}
+
 export function readGps(
     secure: boolean,
     geolocation: Pick<Geolocation, 'getCurrentPosition'> | undefined,
@@ -120,12 +121,3 @@ export const gpsMessages: Record<GpsFailure, { title: string; message: string }>
         message: 'Periksa lokasi kembali saat diperlukan.',
     },
 };
-
-export function gpsTimeToLive(
-    validForSeconds: number,
-    requestStarted: number,
-    received: number,
-): number {
-    if (![validForSeconds, requestStarted, received].every(Number.isFinite)) return 0;
-    return Math.max(0, validForSeconds * 1000 - Math.max(0, received - requestStarted));
-}

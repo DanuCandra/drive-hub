@@ -2,10 +2,8 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Validator;
 
 class StoreAttendanceCorrectionRequest extends FormRequest
 {
@@ -25,41 +23,26 @@ class StoreAttendanceCorrectionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'start_at' => ['bail', 'required', 'string', 'date_format:Y-m-d\TH:i:s.u\Z,Y-m-d\TH:i:s.v\Z,Y-m-d\TH:i:s\Z', 'after_or_equal:0001-01-01T00:00:00Z', 'before_or_equal:now'],
-            'end_at' => ['bail', 'required', 'string', 'date_format:Y-m-d\TH:i:s.u\Z,Y-m-d\TH:i:s.v\Z,Y-m-d\TH:i:s\Z', 'after_or_equal:start_at', 'before_or_equal:now'],
+            'start_at' => ['bail', 'nullable', 'string', 'date_format:Y-m-d\TH:i:s.u\Z,Y-m-d\TH:i:s.v\Z,Y-m-d\TH:i:s\Z', 'after_or_equal:0001-01-01T00:00:00Z'],
+            'end_at' => ['bail', 'nullable', 'string', 'date_format:Y-m-d\TH:i:s.u\Z,Y-m-d\TH:i:s.v\Z,Y-m-d\TH:i:s\Z', 'after_or_equal:0001-01-01T00:00:00Z'],
             'revision' => ['required', 'string', 'size:64'],
-            'notes' => ['nullable', 'string', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['start_at' => 'waktu masuk', 'end_at' => 'waktu pulang', 'notes' => 'catatan', 'revision' => 'versi absensi'];
+        return ['start_at' => 'waktu Clock In', 'end_at' => 'waktu Clock Out', 'reason' => 'alasan koreksi', 'revision' => 'versi absensi'];
     }
 
     /** @return array<string, string> */
     public function messages(): array
     {
         return [
-            'start_at.date_format' => 'Format waktu masuk tidak valid.',
-            'end_at.date_format' => 'Format waktu pulang tidak valid.',
-            'end_at.after_or_equal' => 'Waktu pulang harus sama atau setelah waktu masuk.',
-            'start_at.before_or_equal' => 'Waktu masuk tidak boleh melebihi waktu sekarang.',
-            'end_at.before_or_equal' => 'Waktu pulang tidak boleh melebihi waktu sekarang.',
+            'start_at.date_format' => 'Format waktu Clock In tidak valid.',
+            'end_at.date_format' => 'Format waktu Clock Out tidak valid.',
+            'reason.required' => 'Isi alasan koreksi.',
         ];
-    }
-
-    /** @return array<callable(Validator):void> */
-    public function after(): array
-    {
-        return [function (Validator $validator): void {
-            if ($validator->errors()->hasAny(['start_at', 'end_at'])) {
-                return;
-            }
-            if (CarbonImmutable::parse($this->input('end_at'), 'UTC')->lessThan(CarbonImmutable::parse($this->input('start_at'), 'UTC'))) {
-                $validator->errors()->add('end_at', 'Waktu pulang harus sama atau setelah waktu masuk.');
-            }
-        }];
     }
 }

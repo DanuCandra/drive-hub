@@ -1,290 +1,246 @@
 import { http, apiMessage } from './services/http';
-import { comparisonBadge } from './admin-return-comparison';
-import {
-    escapeTableText as escape,
-    normalizeTemplateTable,
-    templateTableControl,
-    templateTableLanguage,
-    templateTableLayout,
-    templateTableResponsive,
-} from './admin-datatables';
+import { portalDuration } from './lib/mobile-portal';
+import analyticsIllustration from '../views/template/full-version/assets/img/illustrations/card-website-analytics-1.png?url';
 import '../views/template/full-version/assets/vendor/libs/apex-charts/apex-charts.css';
-import '../views/template/full-version/assets/vendor/css/pages/app-logistics-dashboard.css';
+import '../views/template/full-version/assets/vendor/libs/swiper/swiper.css';
+import '../views/template/full-version/assets/vendor/css/pages/cards-advance.css';
 
 const number = new Intl.NumberFormat('id-ID');
-const hours = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
 const dayLabel = new Intl.DateTimeFormat('id-ID', {
     day: 'numeric',
     month: 'short',
     timeZone: 'Asia/Jakarta',
 });
-const dateLabel = (day) => dayLabel.format(new Date(day + 'T12:00:00+07:00'));
-const duration = (minutes) =>
-    `${number.format(Math.floor(minutes / 60))} jam ${minutes % 60} menit`;
+const weekdayLabel = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'short',
+    timeZone: 'Asia/Jakarta',
+});
+const localDay = (day) => new Date(day + 'T12:00:00+07:00');
+const dateLabel = (day) => dayLabel.format(localDay(day));
 
-export async function initializeOverview(loadAssets) {
+function visible(element, show) {
+    element.hidden = !show;
+    element.classList.toggle('d-none', !show);
+}
+
+function renderAccessibleValues(list, labels) {
+    list.replaceChildren(
+        ...labels.map((label) => {
+            const item = document.createElement('li');
+            item.textContent = label;
+            return item;
+        }),
+    );
+}
+
+export async function initializeOverview(loadChart) {
     const panel = document.getElementById('admin-summary');
-    const retry = panel.querySelector('[data-summary-retry]');
+    panel.querySelector('[data-overview-illustration]').src = analyticsIllustration;
+    const hasAttendance = panel.hasAttribute('data-summary-operations');
     const cards = [...panel.querySelectorAll('[data-summary-value]')];
-    const hasAttendance = Boolean(panel.dataset.attendanceUrl);
     let busy = false;
-    let workChart;
-    let reviewChart;
-    let table;
+    let charts = [];
 
     function show(state) {
         panel.querySelectorAll('[data-summary-state]').forEach((element) => {
-            const active = element.dataset.summaryState === state;
-            element.hidden = !active;
-            element.classList.toggle('d-none', !active);
+            visible(element, element.dataset.summaryState === state);
         });
     }
 
-    async function renderChart(days) {
-        const container = document.getElementById('shipmentStatisticsChart');
-        const empty = document.getElementById('overview-work-empty');
-        const accessibleValues = document.getElementById('overview-work-values');
-        const recorded = days.filter((day) => day.minutes !== null);
-        const hasData = recorded.length > 0;
-        const total = recorded.reduce((sum, day) => sum + day.minutes, 0);
-        workChart?.destroy();
-        workChart = undefined;
-        empty.hidden = hasData;
-        empty.classList.toggle('d-none', hasData);
-        document.getElementById('overview-work-total').textContent = hasData
-            ? duration(total)
-            : '—';
-        accessibleValues.replaceChildren();
-        if (!hasData) return;
+    async function renderAnalytics({ days, open_sessions: open }) {
+        const today = days.at(-1);
+        const progress = panel.querySelector('[data-today-progress]');
+        const percent = today.started ? Math.round((100 * today.completed) / today.started) : 0;
+        visible(progress, today.started > 0);
+        progress.setAttribute('aria-valuenow', String(percent));
+        panel.querySelector('[data-completed-segment]').style.width = `${percent}%`;
 
-        for (const day of days) {
-            const row = document.createElement('li');
-            row.textContent = `${dateLabel(day.date)} · ${day.minutes === null ? 'Belum ada catatan' : duration(day.minutes)}`;
-            accessibleValues.append(row);
-        }
+        const previous = panel.querySelector('[data-overview-previous]');
+        previous.textContent = `${number.format(open.previous_days)} dari hari sebelumnya`;
+        visible(previous, open.previous_days > 0);
+        panel.querySelector('[data-overview-dates]').textContent =
+            `${dateLabel(days[0].date)} – ${dateLabel(today.date)}`;
 
-        // Vuexy app-logistics-dashboard.js shipment statistics.
+        const hasTrend = days.some((day) => day.started > 0);
+        const hasHours = days.some((day) => day.minutes !== null);
+        visible(panel.querySelector('[data-hours-empty]'), !hasHours);
+        visible(panel.querySelector('[data-trend-empty]'), !hasTrend);
+        visible(panel.querySelector('[data-trend-breakdown]'), hasTrend);
+        visible(panel.querySelector('[data-session-empty]'), !open.total);
+
+        const waiting = open.waiting_user + open.waiting_security;
+        const waitingRate = open.total ? Math.round((100 * waiting) / open.total) : 0;
+        panel.querySelector('[data-session-ratio]').textContent = open.total
+            ? `${number.format(waitingRate)}% sesi terbuka menunggu Clock Out`
+            : '';
+        renderAccessibleValues(
+            panel.querySelector('[data-hours-values]'),
+            hasHours
+                ? days.map((day) => `${dateLabel(day.date)} · ${portalDuration(day.minutes ?? 0)}`)
+                : [],
+        );
+        renderAccessibleValues(
+            panel.querySelector('[data-trend-values]'),
+            hasTrend
+                ? days.map(
+                      (day) =>
+                          `${dateLabel(day.date)} · ${day.started} dimulai, ${day.completed} selesai`,
+                  )
+                : [],
+        );
+
         const theme = getComputedStyle(panel);
         const color = (key) => theme.getPropertyValue('--bs-' + key).trim();
-        const label = {
-            colors: color('secondary-color'),
-            fontSize: '13px',
-            fontFamily: theme.fontFamily,
+        const fontFamily = theme.fontFamily;
+        const chart = {
+            fontFamily,
+            animations: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches },
         };
-        const average = Math.round(total / recorded.length);
-        workChart = new window.ApexCharts(container, {
-            series: [
-                { name: 'Waktu kerja', type: 'column', data: days.map((day) => day.minutes) },
-                { name: 'Rata-rata harian', type: 'line', data: days.map(() => average) },
-            ],
-            chart: {
-                height: 320,
-                type: 'line',
-                stacked: false,
-                parentHeightOffset: 0,
-                toolbar: { show: false },
-                zoom: { enabled: false },
-                fontFamily: theme.fontFamily,
-                animations: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches },
-            },
-            markers: {
-                size: [0, 4],
-                colors: [color('body-bg')],
-                strokeColors: color('primary'),
-                hover: { size: 6 },
-            },
-            stroke: { curve: 'smooth', width: [0, 3], lineCap: 'round' },
-            legend: {
-                show: true,
-                position: 'bottom',
-                markers: { size: 4, strokeWidth: 0, shape: 'circle', offsetX: -3 },
-                height: 40,
-                itemMargin: { horizontal: 10, vertical: 0 },
-                fontSize: '13px',
-                fontFamily: theme.fontFamily,
-                fontWeight: 400,
-                labels: { colors: color('heading-color'), useSeriesColors: false },
-                offsetY: 8,
-            },
-            grid: { strokeDashArray: 8, borderColor: color('border-color') },
-            colors: [color('warning'), color('primary')],
-            fill: { opacity: [1, 1] },
-            plotOptions: { bar: { columnWidth: '30%', borderRadius: 4 } },
-            dataLabels: { enabled: false },
-            xaxis: {
-                categories: days.map((day) => dateLabel(day.date)),
-                axisBorder: { show: false },
-                axisTicks: { show: false },
-                labels: { style: label },
-            },
-            yaxis: {
-                min: 0,
-                tickAmount: 4,
-                labels: {
-                    formatter: (value) => `${hours.format(value / 60)} jam`,
-                    style: label,
-                },
-            },
-            tooltip: {
-                theme: document.documentElement.dataset.bsTheme,
-                y: { formatter: duration },
-            },
-            responsive: [
-                {
-                    breakpoint: 480,
-                    options: { chart: { height: 270 }, legend: { height: 58, offsetY: 4 } },
-                },
-            ],
-        });
-        await workChart.render();
-    }
+        const tooltip = { theme: document.documentElement.dataset.bsTheme };
 
-    async function renderReviewChart(operations) {
-        const container = document.getElementById('deliveryExceptionsChart');
-        const empty = document.getElementById('overview-review-empty');
-        const accessibleValues = document.getElementById('overview-review-values');
-        const items = [
-            { name: 'Absen awal', value: operations.early_pending, tone: 'warning' },
-            { name: 'Pulang', value: operations.return_attention, tone: 'danger' },
-        ];
-        const total = items.reduce((sum, item) => sum + item.value, 0);
-        reviewChart?.destroy();
-        reviewChart = undefined;
-        accessibleValues.replaceChildren();
-        empty.hidden = total > 0;
-        empty.classList.toggle('d-none', total > 0);
-        if (!total) return;
+        charts.forEach((item) => item.destroy());
+        charts = [];
 
-        for (const item of items) {
-            const row = document.createElement('li');
-            row.textContent = `${item.name} · ${number.format(item.value)}`;
-            accessibleValues.append(row);
+        // Average Daily Sales from Vuexy Analytics.
+        if (hasHours) {
+            charts.push(
+                new window.ApexCharts(document.getElementById('averageDailySales'), {
+                    chart: {
+                        ...chart,
+                        height: 105,
+                        type: 'area',
+                        toolbar: { show: false },
+                        sparkline: { enabled: true },
+                    },
+                    markers: { colors: 'transparent', strokeColors: 'transparent' },
+                    grid: { show: false },
+                    colors: [color('success')],
+                    fill: {
+                        type: 'gradient',
+                        gradient: {
+                            shadeIntensity: 1,
+                            opacityFrom: 0.4,
+                            gradientToColors: [color('body-bg')],
+                            opacityTo: 0.1,
+                            stops: [0, 100],
+                        },
+                    },
+                    dataLabels: { enabled: false },
+                    stroke: { width: 2, curve: 'smooth' },
+                    series: [{ name: 'Waktu kerja', data: days.map((day) => day.minutes ?? 0) }],
+                    xaxis: { categories: days.map((day) => dateLabel(day.date)) },
+                    yaxis: { min: 0, show: false },
+                    tooltip: { ...tooltip, y: { formatter: portalDuration } },
+                }),
+            );
         }
 
-        // Vuexy app-logistics-dashboard.js delivery exceptions.
-        const theme = getComputedStyle(panel);
-        const color = (key) => theme.getPropertyValue('--bs-' + key).trim();
-        reviewChart = new window.ApexCharts(container, {
-            chart: {
-                height: 300,
-                parentHeightOffset: 0,
-                type: 'donut',
-                fontFamily: theme.fontFamily,
-                animations: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches },
-            },
-            labels: items.map((item) => item.name),
-            series: items.map((item) => item.value),
-            colors: items.map((item) => color(item.tone)),
-            stroke: { width: 0 },
-            dataLabels: { enabled: false },
-            legend: {
-                show: true,
-                position: 'bottom',
-                offsetY: 12,
-                markers: { size: 4, offsetX: -3 },
-                itemMargin: { horizontal: 9, vertical: 3 },
-                fontSize: '13px',
-                fontFamily: theme.fontFamily,
-                labels: { colors: color('heading-color'), useSeriesColors: false },
-            },
-            tooltip: { theme: document.documentElement.dataset.bsTheme },
-            grid: { padding: { top: 15 } },
-            plotOptions: {
-                pie: {
-                    donut: {
-                        size: '77%',
+        // Earning Reports from Vuexy Analytics.
+        if (hasTrend) {
+            charts.push(
+                new window.ApexCharts(document.getElementById('weeklyEarningReports'), {
+                    chart: {
+                        ...chart,
+                        height: 161,
+                        parentHeightOffset: 0,
+                        type: 'bar',
+                        toolbar: { show: false },
+                    },
+                    plotOptions: {
+                        bar: {
+                            barHeight: '60%',
+                            columnWidth: '38%',
+                            borderRadius: 4,
+                            distributed: true,
+                        },
+                    },
+                    grid: { show: false, padding: { top: -18, bottom: 0, left: -10, right: -10 } },
+                    colors: days.map((day) =>
+                        color(day === today ? 'primary' : 'primary-border-subtle'),
+                    ),
+                    dataLabels: { enabled: false },
+                    series: [{ name: 'Sesi dimulai', data: days.map((day) => day.started) }],
+                    legend: { show: false },
+                    xaxis: {
+                        categories: days.map((day) => weekdayLabel.format(localDay(day.date))),
+                        axisBorder: { show: false },
+                        axisTicks: { show: false },
                         labels: {
-                            show: true,
-                            value: {
-                                fontSize: '24px',
-                                fontFamily: theme.fontFamily,
-                                color: color('heading-color'),
-                                fontWeight: 500,
-                                offsetY: -16,
-                            },
-                            name: { offsetY: 24, fontFamily: theme.fontFamily },
-                            total: {
-                                show: true,
+                            style: {
+                                colors: color('secondary-color'),
                                 fontSize: '13px',
-                                fontFamily: theme.fontFamily,
-                                color: color('secondary-color'),
-                                label: 'Pemeriksaan',
-                                formatter: () => number.format(total),
+                                fontFamily,
                             },
                         },
                     },
-                },
-            },
-        });
-        await reviewChart.render();
-    }
-
-    function renderAttention(operations) {
-        const rows = operations.attention_items;
-        document.getElementById('overview-attention-period').textContent =
-            operations.attention_total > rows.length
-                ? `${rows.length} terbaru dari ${operations.attention_total} absensi · 7 hari terakhir`
-                : '7 hari terakhir';
-        if (table) {
-            table.clear().rows.add(rows).draw();
-            return;
-        }
-        table = new window.DataTable('#overview-attention-table', {
-            data: rows,
-            pageLength: 5,
-            order: [[1, 'desc']],
-            columns: [
-                templateTableControl,
-                {
-                    data: 'date',
-                    render: (value, type) =>
-                        type === 'display' ? escape(dateLabel(value)) : value,
-                },
-                {
-                    data: 'driver',
-                    className: 'all',
-                    render: (value, type) =>
-                        type === 'display'
-                            ? `<span class="text-heading fw-medium">${escape(value)}</span>`
-                            : value,
-                },
-                {
-                    data: null,
-                    orderable: false,
-                    render: (row, type) => {
-                        if (type !== 'display') return '';
-                        const early = row.early_pending
-                            ? '<span class="badge bg-label-warning">Absen awal</span>'
-                            : '';
-                        const returning = row.return_comparison
-                            ? comparisonBadge(row.return_comparison)
-                            : '';
-                        return `<div class="d-flex align-items-start flex-wrap gap-2">${early}${returning ? `<div>${returning}</div>` : ''}</div>`;
+                    yaxis: { min: 0, show: false },
+                    tooltip: {
+                        ...tooltip,
+                        x: {
+                            formatter: (value, options) => {
+                                const day = days[options?.dataPointIndex];
+                                return day ? dateLabel(day.date) : value;
+                            },
+                        },
                     },
-                },
-                {
-                    data: 'id',
-                    className: 'all',
-                    orderable: false,
-                    searchable: false,
-                    render: (id, type) =>
-                        type === 'display'
-                            ? `<a class="btn btn-sm btn-label-primary" href="${escape(panel.dataset.attendanceUrl.replace('__id__', encodeURIComponent(id)))}">Detail</a>`
-                            : id,
-                },
-            ],
-            responsive: templateTableResponsive((row) => row.driver),
-            layout: {
-                ...templateTableLayout('Cari Driver'),
-                topStart: null,
-            },
-            language: {
-                ...templateTableLanguage,
-                emptyTable: 'Tidak ada absensi yang perlu ditinjau.',
-                zeroRecords: 'Driver tidak ditemukan.',
-            },
-            drawCallback: () => normalizeTemplateTable(panel),
-        });
+                    states: {
+                        hover: { filter: { type: 'none' } },
+                        active: { filter: { type: 'none' } },
+                    },
+                }),
+            );
+        }
+
+        // Support Tracker from Vuexy Analytics.
+        if (open.total) {
+            charts.push(
+                new window.ApexCharts(document.getElementById('supportTracker'), {
+                    series: [waitingRate],
+                    labels: ['Menunggu Clock Out'],
+                    chart: { ...chart, height: 230, type: 'radialBar' },
+                    plotOptions: {
+                        radialBar: {
+                            offsetY: 10,
+                            startAngle: -140,
+                            endAngle: 130,
+                            hollow: { size: '65%' },
+                            track: { background: color('border-color'), strokeWidth: '100%' },
+                            dataLabels: {
+                                name: {
+                                    offsetY: -15,
+                                    color: color('secondary-color'),
+                                    fontSize: '11px',
+                                    fontWeight: 400,
+                                    fontFamily,
+                                },
+                                value: {
+                                    offsetY: 9,
+                                    color: color('heading-color'),
+                                    fontSize: '28px',
+                                    fontWeight: 400,
+                                    fontFamily,
+                                },
+                            },
+                        },
+                    },
+                    colors: [color('primary')],
+                    fill: {
+                        type: 'gradient',
+                        gradient: {
+                            shadeIntensity: 0.5,
+                            gradientToColors: [color('primary')],
+                            inverseColors: true,
+                            opacityFrom: 1,
+                            opacityTo: 0.6,
+                            stops: [30, 70, 100],
+                        },
+                    },
+                    stroke: { dashArray: 10 },
+                    grid: { padding: { top: -20, bottom: 5 } },
+                }),
+            );
+        }
+        await Promise.all(charts.map((item) => item.render()));
     }
 
     async function load() {
@@ -294,32 +250,30 @@ export async function initializeOverview(loadAssets) {
         show('loading');
         try {
             const { data: response } = await http.get(panel.dataset.url);
-            const summary = response.data;
-            const operations = summary?.operations;
-            const counts = hasAttendance ? operations : summary;
-            if (
-                !counts ||
-                !cards.every((card) => Number.isInteger(counts[card.dataset.summaryValue]))
-            ) {
-                throw new Error('Ringkasan belum dapat dimuat. Coba lagi.');
-            }
+            const { operations, ...counts } = response.data;
             if (hasAttendance) {
-                await loadAssets({
-                    chart:
-                        operations.days.some((day) => day.minutes !== null) ||
-                        operations.early_pending > 0 ||
-                        operations.return_attention > 0,
-                    table: true,
+                if (!operations) throw new Error('Akses data absensi berubah. Muat ulang halaman.');
+                const { days, open_sessions: open, work_minutes: work } = operations;
+                const today = days.at(-1);
+                const started = days.reduce((sum, day) => sum + day.started, 0);
+                const completed = days.reduce((sum, day) => sum + day.completed, 0);
+                Object.assign(counts, open, {
+                    open_sessions: open.total,
+                    started_today: today.started,
+                    completed_today: today.completed,
+                    open_today: today.started - today.completed,
+                    work_hours: Math.floor(work / 60),
+                    work_remainder: work % 60,
+                    started_week: started,
+                    completed_week: completed,
+                    open_week: started - completed,
                 });
+                if (started || open.total) await loadChart();
             }
-            for (const card of cards) {
+            for (const card of cards)
                 card.textContent = number.format(counts[card.dataset.summaryValue]);
-            }
             show('ready');
-            if (hasAttendance) {
-                await Promise.all([renderChart(operations.days), renderReviewChart(operations)]);
-                renderAttention(operations);
-            }
+            if (hasAttendance) await renderAnalytics(operations);
         } catch (error) {
             panel.querySelector('[data-summary-error]').textContent = apiMessage(error);
             show('error');
@@ -329,6 +283,6 @@ export async function initializeOverview(loadAssets) {
         }
     }
 
-    retry.addEventListener('click', () => void load());
+    panel.querySelector('[data-summary-retry]').addEventListener('click', load);
     await load();
 }

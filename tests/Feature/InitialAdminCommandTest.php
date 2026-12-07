@@ -59,7 +59,7 @@ class InitialAdminCommandTest extends TestCase
         $this->assertFalse($user->must_change_password);
         $user->forceFill(['password' => 'Changed8', 'must_change_password' => false])->save();
         $this->seed(AccountSeeder::class);
-        $this->assertDatabaseCount('users', 39);
+        $this->assertDatabaseCount('users', 26);
         $this->assertTrue(Hash::check('Changed8', $user->fresh()->password));
         $this->assertFalse($user->fresh()->must_change_password);
         $this->assertDatabaseCount('audit_logs', 0);

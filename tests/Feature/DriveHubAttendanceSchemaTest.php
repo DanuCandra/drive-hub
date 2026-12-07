@@ -106,7 +106,7 @@ class DriveHubAttendanceSchemaTest extends TestCase
     {
         $this->assertDatabaseCount('work_sessions', 0);
         $this->assertDatabaseHas('smtp_settings', ['id' => 1, 'host' => null, 'encrypted_password' => null]);
-        $this->assertTrue(Schema::hasColumns('report_schedules', ['send_on_date', 'period_from_month', 'period_to_month', 'send_time_version']));
+        $this->assertTrue(Schema::hasColumns('report_schedules', ['send_on_date', 'period_start', 'period_end', 'send_time_version']));
         $this->assertFalse(Schema::hasTable('service_standards'));
         $this->assertFalse(Schema::hasTable('early_attendance_requests'));
         $this->assertFalse(Schema::hasTable('boarding_exceptions'));

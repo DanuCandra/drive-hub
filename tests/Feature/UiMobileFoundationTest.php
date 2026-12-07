@@ -26,10 +26,10 @@ class UiMobileFoundationTest extends TestCase
     {
         $this->withoutVite();
         $this->get('/ui-mobile/driver')->assertOk();
-        $this->get('/driver')->assertRedirect('/login');
+        $this->get('/driver')->assertRedirect(route('login', ['next' => '/driver']));
         $this->get('/driver/beranda')->assertRedirect(route('login', ['next' => '/driver/beranda']));
         $this->get('/driver/layanan')->assertRedirect(route('login', ['next' => '/driver/layanan']));
-        $this->get('/user')->assertRedirect('/login');
+        $this->get('/user')->assertRedirect(route('login', ['next' => '/user']));
         $this->get('/user/beranda')->assertRedirect(route('login', ['next' => '/user/beranda']));
         $this->getJson('/api/v1/portal/overview')->assertUnauthorized();
     }

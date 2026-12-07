@@ -45,28 +45,10 @@ class WorkSession extends Model
         return $this->belongsTo(Driver::class, 'driver_id');
     }
 
-    /** @return HasMany<WorkSessionService, $this> */
-    public function services(): HasMany
-    {
-        return $this->hasMany(WorkSessionService::class, 'work_session_id');
-    }
-
-    /** @return HasMany<AttendanceNote, $this> */
-    public function notes(): HasMany
-    {
-        return $this->hasMany(AttendanceNote::class, 'work_session_id');
-    }
-
     /** @return HasMany<AttendanceRevision, $this> */
     public function revisions(): HasMany
     {
         return $this->hasMany(AttendanceRevision::class, 'work_session_id');
-    }
-
-    /** @return HasMany<AttendanceReview, $this> */
-    public function reviews(): HasMany
-    {
-        return $this->hasMany(AttendanceReview::class, 'work_session_id');
     }
 
     /** @return HasMany<SyncEvent, $this> */

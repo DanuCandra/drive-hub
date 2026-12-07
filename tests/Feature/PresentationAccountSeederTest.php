@@ -29,7 +29,7 @@ class PresentationAccountSeederTest extends TestCase
         $this->postJson('/api/v1/auth/login', ['nik' => $nik, 'password' => '123'])
             ->assertOk()->assertJsonPath('data.role', $role)
             ->assertJsonPath('data.must_change_password', false);
-        $this->assertDatabaseCount('users', 39);
+        $this->assertDatabaseCount('users', 26);
         $this->assertDatabaseCount('work_sessions', 0);
         $this->assertDatabaseCount('role_permissions', 0);
     }
@@ -41,7 +41,8 @@ class PresentationAccountSeederTest extends TestCase
             'it' => ['IT001', 'it'],
             'ga' => ['GA001', 'ga'],
             'driver' => ['DRV001', 'driver'],
-            'user' => ['USR001', 'user'],
+            'user' => ['USR005', 'user'],
+            'security' => ['SEC001', 'security'],
         ];
     }
 
@@ -53,7 +54,7 @@ class PresentationAccountSeederTest extends TestCase
 
         $this->seed(AccountSeeder::class);
 
-        $this->assertDatabaseCount('users', 39);
+        $this->assertDatabaseCount('users', 26);
         $this->assertDatabaseCount('audit_logs', 0);
         $driver->refresh();
         $this->assertSame('Nama Baru', $driver->name);

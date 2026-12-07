@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use Illuminate\Container\Container;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\SqlServerConnection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PDO;
 use PHPUnit\Framework\TestCase;
@@ -47,6 +48,7 @@ class SqlServerMigrationSqlTest extends TestCase
         $sql = $this->normalizeSql(implode("\n", $this->compileMigrations()));
 
         $this->assertStringContainsString("actor_role = 'user' and location_type = 'mess' and location_source = 'gps'", $sql);
+        $this->assertStringContainsString("actor_role = 'user' and location_type in ('ast', 'mess') and location_source = 'gps'", $sql);
         $this->assertStringContainsString("actor_role = 'security' and location_type = 'ast' and location_source = 'master'", $sql);
         $this->assertStringContainsString('foreign key (return_assignment_id, work_session_id) references return_assignments (id, work_session_id)', $sql);
         $this->assertStringContainsString('distance_meters between 0 and radius_meters_snapshot', $sql);
@@ -60,6 +62,7 @@ class SqlServerMigrationSqlTest extends TestCase
 
         $this->assertStringContainsString("role in ('it', 'ga', 'driver', 'user', 'security')", $sql);
         $this->assertStringContainsString('send_on_date > eomonth(period_to_month)', $sql);
+        $this->assertStringContainsString('send_on_date > period_end', $sql);
         $this->assertSame(2, substr_count($sql, 'send_time_version bigint'));
     }
 
@@ -98,6 +101,7 @@ class SqlServerMigrationSqlTest extends TestCase
         $originalContainer = Container::getInstance();
         $originalApplication = Schema::getFacadeApplication();
         $originalSchema = $originalApplication?->bound('db.schema') ? Schema::getFacadeRoot() : null;
+        $originalDatabase = $originalApplication?->bound('db') ? DB::getFacadeRoot() : null;
         $compileContainer = new Container;
         Container::setInstance($compileContainer);
         Schema::setFacadeApplication($compileContainer);
@@ -115,6 +119,7 @@ class SqlServerMigrationSqlTest extends TestCase
         );
 
         Schema::swap($connection->getSchemaBuilder());
+        DB::swap($connection);
 
         try {
             $files = glob(dirname(__DIR__, 2).'/database/migrations/*.php');
@@ -138,10 +143,14 @@ class SqlServerMigrationSqlTest extends TestCase
             );
         } finally {
             Schema::clearResolvedInstance('db.schema');
+            DB::clearResolvedInstance('db');
             Schema::setFacadeApplication($originalApplication);
             Container::setInstance($originalContainer);
             if ($originalSchema !== null) {
                 Schema::swap($originalSchema);
+            }
+            if ($originalDatabase !== null) {
+                DB::swap($originalDatabase);
             }
         }
     }

@@ -25,6 +25,8 @@
         @include('admin.accounts')
     @elseif ($section === 'access')
         @include('admin.permissions')
+    @elseif ($section === 'audit')
+        @include('admin.audit-log')
     @elseif ($section === 'vehicles')
         @include('admin.vehicles')
     @elseif ($section === 'locations')

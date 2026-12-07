@@ -8,24 +8,13 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['client_event_id', 'device_id', 'event_type', 'client_session_id', 'base_version', 'depends_on_event_id', 'client_recorded_at', 'recorded_offline', 'payload'])]
+#[Fillable(['client_event_id', 'device_id', 'event_type', 'base_version', 'depends_on_event_id', 'client_recorded_at', 'payload'])]
 #[Hidden(['payload', 'payload_hash'])]
 class SyncEvent extends Model
 {
     /** @use HasFactory<SyncEventFactory> */
     use HasFactory;
-
-    public const array STATUSES = ['received', 'pending_dependency', 'applied', 'needs_review', 'rejected'];
-
-    public const array EVENT_TYPES = [
-        'service.departure_selected',
-        'service.return_selected',
-        'service.note_added',
-        'service.user_boarded',
-        'service.user_dropped_off',
-    ];
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
@@ -39,7 +28,6 @@ class SyncEvent extends Model
             'client_recorded_at' => UtcDateTimeCast::class,
             'received_at' => UtcDateTimeCast::class,
             'processed_at' => UtcDateTimeCast::class,
-            'recorded_offline' => 'boolean',
             'payload' => 'array',
         ];
     }
@@ -54,11 +42,5 @@ class SyncEvent extends Model
     public function workSession(): BelongsTo
     {
         return $this->belongsTo(WorkSession::class);
-    }
-
-    /** @return HasOne<ServiceConfirmation, $this> */
-    public function confirmation(): HasOne
-    {
-        return $this->hasOne(ServiceConfirmation::class);
     }
 }

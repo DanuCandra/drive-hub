@@ -92,14 +92,13 @@ class AdminWorkspaceTest extends TestCase
         $this->assertTrue($navigation->has('drivers'));
     }
 
-    public function test_unfinished_menus_have_no_links_or_pages_and_search_only_lists_available_pages(): void
+    public function test_it_navigation_and_search_include_available_pages(): void
     {
         $account = User::factory()->it()->create();
         $response = $this->actingAs($account)->get('/admin/it')->assertOk();
-        foreach (['audit'] as $section) {
-            $response->assertDontSee('href="'.route('admin.workspace', ['role' => 'it', 'section' => $section]).'"', false);
-            $this->get('/admin/it/'.$section)->assertNotFound();
-        }
+        $response->assertSee('href="'.route('admin.workspace', ['role' => 'it', 'section' => 'audit']).'"', false)
+            ->assertSee('data-search-label="audit log"', false);
+        $this->get('/admin/it/audit')->assertOk()->assertSee('id="admin-audit-log"', false);
         $response->assertSee('data-search-label="dashboard"', false)
             ->assertSee('data-search-label="sesi aktif"', false)
             ->assertSee('data-search-label="absensi driver"', false)

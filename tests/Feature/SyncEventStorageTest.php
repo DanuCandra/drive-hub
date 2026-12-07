@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\ServiceConfirmation;
 use App\Models\SyncEvent;
 use App\Models\User;
 use App\Models\WorkSession;
@@ -25,12 +24,12 @@ class SyncEventStorageTest extends TestCase
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
     }
 
-    public function test_preserves_offline_recording_time_separately_from_server_receipt(): void
+    public function test_preserves_client_recording_time_separately_from_server_receipt(): void
     {
         $clientTime = CarbonImmutable::parse('2026-11-22T05:55:00.123456+07:00')->utc();
         $receiptTime = CarbonImmutable::parse('2026-11-22T06:10:00.123456+07:00')->utc();
 
-        $event = SyncEvent::factory()->offline()->create([
+        $event = SyncEvent::factory()->create([
             'client_recorded_at' => '2026-11-22T05:55:00.123456+07:00',
             'received_at' => '2026-11-22T06:10:00.123456+07:00',
         ])->fresh();
@@ -39,7 +38,6 @@ class SyncEventStorageTest extends TestCase
         $this->assertSame($receiptTime->format('Y-m-d H:i:s.u'), $event->received_at->format('Y-m-d H:i:s.u'));
         $this->assertInstanceOf(CarbonImmutable::class, $event->client_recorded_at);
         $this->assertInstanceOf(CarbonImmutable::class, $event->received_at);
-        $this->assertTrue($event->recorded_offline);
         $this->assertSame('received', $event->status);
         $this->assertNull($event->processed_at);
         $this->assertSame(['location' => ['status' => 'unavailable']], $event->payload);
@@ -86,24 +84,17 @@ class SyncEventStorageTest extends TestCase
         ];
     }
 
-    public function test_receiving_transport_data_does_not_create_confirmation_or_calculated_work_time(): void
+    public function test_a_stored_receipt_does_not_create_attendance_or_change_recognized_time(): void
     {
         $session = WorkSession::factory()->create([
-            'calculated_start_at' => null,
-            'calculated_end_at' => null,
-            'calculated_duration_minutes' => null,
-            'recognized_start_at' => null,
+            'recognized_start_at' => '2026-11-22T00:00:00Z',
             'recognized_end_at' => null,
         ]);
-        $event = SyncEvent::factory()->offline()->for($session, 'workSession')->create();
+        $event = SyncEvent::factory()->for($session, 'workSession')->create();
 
         $this->assertTrue($event->workSession->is($session));
-        $this->assertNull($event->confirmation);
-        $this->assertDatabaseCount('service_confirmations', 0);
-        $this->assertNull($session->fresh()->calculated_start_at);
-        $this->assertNull($session->fresh()->calculated_end_at);
-        $this->assertNull($session->fresh()->calculated_duration_minutes);
-        $this->assertNull($session->fresh()->recognized_start_at);
+        $this->assertDatabaseCount('attendance_events', 0);
+        $this->assertSame('2026-11-22T00:00:00.000000Z', $session->fresh()->recognized_start_at->toISOString());
         $this->assertNull($session->fresh()->recognized_end_at);
     }
 
@@ -117,34 +108,10 @@ class SyncEventStorageTest extends TestCase
 
         $parent = SyncEvent::factory()->for($child->actor, 'actor')->create([
             'client_event_id' => $parentId,
-            'client_session_id' => $child->client_session_id,
         ]);
 
         $this->assertSame($parent->client_event_id, $child->fresh()->depends_on_event_id);
         $this->assertDatabaseCount('sync_events', 2);
-    }
-
-    public function test_allows_existing_online_confirmations_without_a_sync_receipt(): void
-    {
-        $confirmations = ServiceConfirmation::factory()->count(2)->create(['sync_event_id' => null]);
-
-        $this->assertCount(2, $confirmations);
-        $this->assertNull($confirmations[0]->fresh()->sync_event_id);
-        $this->assertNull($confirmations[1]->fresh()->sync_event_id);
-    }
-
-    public function test_one_sync_receipt_cannot_back_two_distinct_confirmations(): void
-    {
-        $event = SyncEvent::factory()->create();
-        $confirmation = ServiceConfirmation::factory()->create(['sync_event_id' => $event->id]);
-
-        $this->assertTrue($event->fresh()->confirmation->is($confirmation));
-        $this->assertTrue($confirmation->syncEvent->is($event));
-
-        $this->expectException(QueryException::class);
-        $this->expectExceptionMessage('service_confirmations.sync_event_id');
-
-        ServiceConfirmation::factory()->create(['sync_event_id' => $event->id]);
     }
 
     public function test_client_fill_cannot_claim_server_actor_processing_or_receipt_fields(): void

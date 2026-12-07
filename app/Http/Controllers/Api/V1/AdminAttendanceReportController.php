@@ -28,7 +28,7 @@ class AdminAttendanceReportController extends Controller
         if ($period === 'monthly') {
             $this->report->monthlyRows($sessions, $filters);
         } else {
-            $this->report->dailyRows($sessions);
+            $this->report->withRevisionCount($this->report->dailyRows($sessions));
             $this->report->orderDaily($sessions, $filters);
             $summary['work_days'] = $summary['completed_sessions'];
         }

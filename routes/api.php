@@ -7,7 +7,7 @@ use App\Http\Controllers\Api\V1\AdminAttendanceController;
 use App\Http\Controllers\Api\V1\AdminAttendanceCorrectionController;
 use App\Http\Controllers\Api\V1\AdminAttendanceDetailController;
 use App\Http\Controllers\Api\V1\AdminAttendanceReportController;
-use App\Http\Controllers\Api\V1\AdminAttendanceReviewController;
+use App\Http\Controllers\Api\V1\AdminAuditLogController;
 use App\Http\Controllers\Api\V1\AdminOverviewController;
 use App\Http\Controllers\Api\V1\ApiStatusController;
 use App\Http\Controllers\Api\V1\AttendanceHistoryController;
@@ -91,13 +91,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('options/{type}', [AdminAttendanceController::class, 'options'])->whereIn('type', ['vehicles', 'locations'])->name('options');
         Route::get('/', [AdminAttendanceController::class, 'index'])->name('index');
         Route::get('{attendance}', AdminAttendanceDetailController::class)->whereNumber('attendance')->name('show');
-        Route::post('{attendance}/reviews', [AdminAttendanceReviewController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('reviews.store');
+        Route::post('{attendance}/reviews', $retiredAttendance)->whereNumber('attendance')->middleware('throttle:30,1')->name('reviews.store');
         Route::post('{attendance}/corrections', [AdminAttendanceCorrectionController::class, 'store'])->whereNumber('attendance')->middleware('throttle:30,1')->name('corrections.store');
         Route::post('{attendance}/early-review', $retiredAttendance)->whereNumber('attendance')->middleware('throttle:30,1')->name('early-review.store');
         Route::post('{attendance}/boarding-exception', $retiredAttendance)->whereNumber('attendance')->middleware('throttle:30,1')->name('boarding-exception.store');
     });
     Route::get('admin/overview', AdminOverviewController::class)
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.overview');
+    Route::prefix('admin/audit')->name('admin.audit.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
+        Route::get('/', [AdminAuditLogController::class, 'index'])->name('index');
+        Route::get('{audit}', [AdminAuditLogController::class, 'show'])->whereNumber('audit')->name('show');
+    });
     Route::get('admin/reports/attendance/{period}', AdminAttendanceReportController::class)
         ->whereIn('period', ['daily', 'monthly'])
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.reports.attendance');

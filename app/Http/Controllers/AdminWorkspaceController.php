@@ -46,7 +46,7 @@ class AdminWorkspaceController extends Controller
             'reports' => ['label' => 'Laporan Harian', 'icon' => 'chart', 'group' => 'report', 'ability' => 'reports.view', 'enabled' => true],
             'reports-monthly' => ['label' => 'Rekap Bulanan', 'icon' => 'calendar', 'group' => 'report', 'ability' => 'reports.monthly.view', 'enabled' => true],
             'access' => ['label' => 'Role & Hak Akses', 'icon' => 'shield', 'group' => 'system', 'it_only' => true, 'enabled' => true],
-            'audit' => ['label' => 'Audit Log', 'icon' => 'activity', 'group' => 'system', 'ability' => 'audit.view'],
+            'audit' => ['label' => 'Audit Log', 'icon' => 'activity', 'group' => 'system', 'ability' => 'audit.view', 'enabled' => true],
             'settings' => ['label' => 'Server SMTP', 'icon' => 'settings', 'group' => 'configuration', 'it_only' => true, 'enabled' => true],
             'report-schedules' => ['label' => 'Jadwal Email Laporan', 'icon' => 'calendar', 'group' => 'configuration', 'ability' => 'settings.view', 'enabled' => true],
             'account' => ['label' => 'Akun Saya', 'icon' => 'user', 'group' => 'personal', 'enabled' => true],

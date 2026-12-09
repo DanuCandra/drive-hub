@@ -4,7 +4,7 @@
         <section class="card h-100">
             <div class="card-body">
                 <div class="user-avatar-section"><div class="d-flex align-items-center flex-column"><div class="avatar avatar-xl mb-4"><span class="avatar-initial rounded bg-label-primary">{{ $profile['initials'] }}</span></div><div class="user-info text-center"><h5>{{ $profile['name'] }}</h5><span class="badge bg-label-secondary">{{ $profile['role'] }}</span></div></div></div>
-                <h5 class="pb-4 border-bottom mb-4 mt-6">Detail akun.</h5>
+                <h5 class="pb-4 border-bottom mb-4 mt-6">Detail akun</h5>
                 <div class="info-container"><ul class="list-unstyled mb-6"><li class="mb-2"><span class="h6">NIK:</span> <span>{{ $profile['nik'] }}</span></li><li class="mb-2"><span class="h6">Role:</span> <span>{{ $profile['role'] }}</span></li></ul></div>
             </div>
         </section>

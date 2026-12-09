@@ -17,12 +17,23 @@ export async function initializeSmtpSettings() {
     const test = form.querySelector('[data-smtp-test]');
     const save = form.querySelector('[data-smtp-save]');
     const credentials = form.querySelector('[data-smtp-credentials]');
+    const passwordToggle = form.querySelector('[data-smtp-password-toggle]');
     const input = (name) => form.elements.namedItem(name);
     const connectionKeys = ['host', 'port', 'encryption', 'username'];
     const standardPorts = { starttls: '587', tls: '465', none: '25' };
     let settings;
     let encryption;
     let busy = false;
+
+    function resetPasswordVisibility() {
+        input('password').type = 'password';
+        if (!passwordToggle) return;
+        passwordToggle.setAttribute('aria-pressed', 'false');
+        passwordToggle.setAttribute('aria-label', 'Tampilkan kata sandi SMTP');
+        const icon = passwordToggle.querySelector('i');
+        icon.classList.add('tabler-eye-off');
+        icon.classList.remove('tabler-eye');
+    }
 
     function clearMessages() {
         visible(reload, false);
@@ -32,6 +43,7 @@ export async function initializeSmtpSettings() {
         });
         form.querySelectorAll('[data-smtp-field-error]').forEach((error) => {
             error.textContent = '';
+            error.classList.remove('d-block');
         });
     }
 
@@ -40,6 +52,7 @@ export async function initializeSmtpSettings() {
         visible(credentials, useTls);
         input('username').disabled = !useTls;
         input('password').disabled = !useTls;
+        if (passwordToggle) passwordToggle.disabled = !useTls;
         const savedForServer =
             settings.has_password &&
             connectionKeys.every((key) => {
@@ -59,6 +72,7 @@ export async function initializeSmtpSettings() {
         for (const name of [...connectionKeys, 'from_name', 'from_address'])
             input(name).value = data[name] ?? '';
         input('password').value = '';
+        resetPasswordVisibility();
         encryption = data.encryption;
         updateCredentials();
         visible(empty, !data.host);
@@ -111,6 +125,7 @@ export async function initializeSmtpSettings() {
                 const feedback = form.querySelector(`[data-smtp-field-error="${name}"]`);
                 if (!feedback || !input(name)) continue;
                 feedback.textContent = messages[0];
+                feedback.classList.add('d-block');
                 input(name).classList.add('is-invalid');
                 input(name).setAttribute('aria-invalid', 'true');
                 invalid ??= input(name);
@@ -141,6 +156,19 @@ export async function initializeSmtpSettings() {
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         void submit(false);
+    });
+    passwordToggle?.addEventListener('click', () => {
+        const field = input('password');
+        const show = field.type === 'password';
+        field.type = show ? 'text' : 'password';
+        passwordToggle.setAttribute('aria-pressed', String(show));
+        passwordToggle.setAttribute(
+            'aria-label',
+            show ? 'Sembunyikan kata sandi SMTP' : 'Tampilkan kata sandi SMTP',
+        );
+        const icon = passwordToggle.querySelector('i');
+        icon.classList.toggle('tabler-eye-off', !show);
+        icon.classList.toggle('tabler-eye', show);
     });
     test.addEventListener('click', () => void submit(true));
     root.querySelector('[data-smtp-retry]').addEventListener('click', () => void load());

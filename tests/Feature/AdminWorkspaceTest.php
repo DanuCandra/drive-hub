@@ -106,6 +106,8 @@ class AdminWorkspaceTest extends TestCase
             ->assertSee('data-search-label="rekap bulanan"', false)
             ->assertSee('data-search-label="akun saya"', false)
             ->assertSee('data-search-label="driver"', false)
+            ->assertSee('data-search-label="server smtp" data-search-group="configuration"', false)
+            ->assertSee('data-search-label="jadwal email laporan" data-search-group="configuration"', false)
             ->assertSee('href="'.route('admin.workspace', ['role' => 'it', 'section' => 'settings']).'"', false);
     }
 

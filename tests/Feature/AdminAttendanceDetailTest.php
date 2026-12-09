@@ -66,6 +66,7 @@ class AdminAttendanceDetailTest extends TestCase
         $auditCount = DB::table('audit_logs')->count();
         $this->get('/admin/it/attendance/'.$id)->assertOk()->assertViewIs('admin.workspace')
             ->assertSee('id="admin-attendance-detail"', false)->assertSee('Riwayat aktivitas')->assertSee('Peta absensi')->assertSee('btn btn-outline-primary', false)
+            ->assertSee('class="card-footer border-top pt-5 d-none" data-attendance-correct-footer hidden', false)
             ->assertDontSee('id="app"', false);
         $response = $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('data.driver.nik', 'DRV001')->assertJsonPath('data.service_date', '2026-11-28')
@@ -98,7 +99,9 @@ class AdminAttendanceDetailTest extends TestCase
         $id = $this->seededRecord('DRV001');
         DB::table('role_permissions')->where('role', 'ga')->where('ability', '!=', 'attendance.view')->delete();
         $this->actingAs(User::where('nik', 'GA001')->firstOrFail());
-        $this->get('/admin/ga/attendance/'.$id)->assertOk()->assertDontSee('id="attendance-correct"', false);
+        $this->get('/admin/ga/attendance/'.$id)->assertOk()
+            ->assertDontSee('id="attendance-correct"', false)
+            ->assertDontSee('data-attendance-correct-footer', false);
         $this->getJson('/api/v1/admin/attendance/'.$id)->assertOk()
             ->assertJsonPath('data.correction_actions.can_edit', false)->assertJsonPath('data.timeline.0.location.source', 'gps');
         $this->get('/admin/it/attendance/'.$id)->assertForbidden();

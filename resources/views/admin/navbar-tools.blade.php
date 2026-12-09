@@ -14,7 +14,7 @@
                         type="button"
                         class="dropdown-item align-items-center active"
                         data-bs-theme-value="light"
-                        aria-pressed="false">
+                        aria-pressed="true">
                         <span><i class="icon-base ti tabler-sun icon-22px me-3" data-icon="sun"></i>Terang</span>
                       </button>
                     </li>
@@ -23,7 +23,7 @@
                         type="button"
                         class="dropdown-item align-items-center"
                         data-bs-theme-value="dark"
-                        aria-pressed="true">
+                        aria-pressed="false">
                         <span
                           ><i class="icon-base ti tabler-moon-stars icon-22px me-3" data-icon="moon-stars"></i
                           >Gelap</span

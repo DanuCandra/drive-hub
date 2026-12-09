@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref } from 'vue';
+import { computed, onMounted, onScopeDispose, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { CarFront, ChevronRight, LockKeyhole, LogOut, UserRound } from '@lucide/vue';
 import { toast } from 'vue-sonner';
@@ -8,32 +8,42 @@ import UiMobilePasswordSheet from '@/components/app/UiMobilePasswordSheet.vue';
 import UiMobileSheet from '@/components/app/UiMobileSheet.vue';
 import UiMobileState from '@/components/app/UiMobileState.vue';
 import { useAuthStore } from '@/stores/auth';
-import { useUiMobileStore } from '@/stores/ui-mobile';
-import { uiMobileDepartureOrigins, uiMobileDepartureUsers } from '@/mocks/ui-mobile-departure';
+import type { useUiMobileStore } from '@/stores/ui-mobile';
 import type { UiMobileRole } from '@/lib/ui-mobile-storage';
 import { apiMessage, http } from '@/services/http';
 import type { AccountProfile, ApiResponse } from '@/types/api';
 
+type PreviewStore = ReturnType<typeof useUiMobileStore>;
+type PreviewDeparture = {
+    origins: ReadonlyArray<{ id: string; label: string }>;
+    users: ReadonlyArray<{ id: string; originId: string }>;
+};
+
 const props = defineProps<{ portal: UiMobileRole; live?: boolean }>();
 const router = useRouter();
 const auth = props.live ? useAuthStore() : null;
-const preview = props.live ? null : useUiMobileStore();
-const profile = computed(() => (props.live ? auth?.account : preview?.profiles[props.portal]));
+const preview = shallowRef<PreviewStore | null>(null);
+const previewDeparture = shallowRef<PreviewDeparture | null>(null);
+const profile = computed(() =>
+    props.live ? auth?.account : preview.value?.profiles[props.portal],
+);
 const assignments = ref<AccountProfile | null>(null);
-const assignmentState = ref<'loading' | 'ready' | 'error'>(props.live ? 'loading' : 'ready');
+const assignmentState = ref<'loading' | 'ready' | 'error'>('loading');
 const assignmentError = ref('');
 let request: AbortController | null = null;
 const assignment = computed(() => {
-    if (preview) {
-        const vehicle = preview.vehicle;
-        const originId = uiMobileDepartureUsers.find(
+    if (!props.live) {
+        const store = preview.value;
+        if (!store) return null;
+        const vehicle = store.vehicle;
+        const originId = previewDeparture.value?.users.find(
             (user) => user.id === profile.value?.id,
         )?.originId;
-        const origin = uiMobileDepartureOrigins.find((item) => item.id === originId);
+        const origin = previewDeparture.value?.origins.find((item) => item.id === originId);
         return props.portal === 'driver'
             ? { name: `${vehicle.brand} ${vehicle.model}`, vehicle: vehicle.plateNumber }
             : {
-                  name: preview.profiles.driver.name,
+                  name: store.profiles.driver.name,
                   vehicle: `${vehicle.model} · ${vehicle.plateNumber}`,
                   origin: origin?.label,
               };
@@ -87,8 +97,21 @@ async function loadAssignment(): Promise<void> {
         assignmentState.value = 'error';
     }
 }
+async function loadPreview(): Promise<void> {
+    const [{ useUiMobileStore: loadStore }, departure] = await Promise.all([
+        import('@/stores/ui-mobile'),
+        import('@/mocks/ui-mobile-departure'),
+    ]);
+    preview.value = loadStore();
+    previewDeparture.value = {
+        origins: departure.uiMobileDepartureOrigins,
+        users: departure.uiMobileDepartureUsers,
+    };
+    assignmentState.value = 'ready';
+}
 onMounted(() => {
     if (props.live) void loadAssignment();
+    else void loadPreview();
 });
 onScopeDispose(() => request?.abort());
 
@@ -104,7 +127,7 @@ async function signOut(): Promise<void> {
                 toast.error('Belum bisa keluar. Coba lagi.');
                 return;
             }
-            preview?.clearPortal();
+            preview.value?.clearPortal();
             toast('Anda sudah keluar.', { id: 'ui-mobile-sign-out' });
         }
         exitOpen.value = false;

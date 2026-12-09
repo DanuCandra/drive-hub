@@ -11,18 +11,30 @@
     </div>
     <div class="col-xl-8 col-lg-7 col-md-7 order-0 order-md-1">
         <section class="card">
-            <h2 class="h5 card-header">Ganti kata sandi</h2>
-            <div class="card-body">
+            <div class="card-header border-bottom">
+                <h2 class="card-title h5 mb-0">Ganti kata sandi</h2>
+            </div>
+            <div class="card-body pt-6">
                 <form id="admin-password-form" data-url="{{ route('api.v1.auth.password') }}" novalidate>
-                    <div class="row">
-                        @foreach (['current_password' => ['Kata sandi saat ini', 'current-password'], 'password' => ['Kata sandi baru', 'new-password'], 'password_confirmation' => ['Ulangi kata sandi baru', 'new-password']] as $key => [$label, $autocomplete])
-                            <div class="mb-6 col-md-6">
+                    <div class="row mb-sm-6 mb-2">
+                        <div class="col-md-6 mb-4 mb-sm-0">
+                            <label class="form-label" for="admin-current_password">Kata sandi saat ini</label>
+                            <div class="input-group input-group-merge form-password-toggle">
+                                <input class="form-control" type="password" id="admin-current_password" name="current_password" autocomplete="current-password" aria-describedby="admin-current_password-error">
+                                <button class="input-group-text" type="button" data-password-toggle="admin-current_password" aria-label="Tampilkan kata sandi saat ini" aria-pressed="false"><i class="icon-base ti tabler-eye-off icon-xs" aria-hidden="true"></i></button>
+                            </div>
+                            <div class="invalid-feedback d-none" id="admin-current_password-error" data-field-error="current_password" hidden></div>
+                        </div>
+                    </div>
+                    <div class="row gy-sm-6 gy-2 mb-6">
+                        @foreach (['password' => ['Kata sandi baru', 'new-password'], 'password_confirmation' => ['Ulangi kata sandi baru', 'new-password']] as $key => [$label, $autocomplete])
+                            <div class="col-md-6">
                                 <label class="form-label" for="admin-{{ $key }}">{{ $label }}</label>
                                 <div class="input-group input-group-merge form-password-toggle">
                                     <input class="form-control" type="password" id="admin-{{ $key }}" name="{{ $key }}" autocomplete="{{ $autocomplete }}" aria-describedby="admin-{{ $key }}-error">
                                     <button class="input-group-text" type="button" data-password-toggle="admin-{{ $key }}" aria-label="Tampilkan {{ mb_strtolower($label) }}" aria-pressed="false"><i class="icon-base ti tabler-eye-off icon-xs" aria-hidden="true"></i></button>
                                 </div>
-                                @if ($key === 'password')<small class="text-body-secondary">Minimal 8 karakter.</small>@endif
+                                @if ($key === 'password')<div class="form-text">Minimal 8 karakter.</div>@endif
                                 <div class="invalid-feedback d-none" id="admin-{{ $key }}-error" data-field-error="{{ $key }}" hidden></div>
                             </div>
                         @endforeach

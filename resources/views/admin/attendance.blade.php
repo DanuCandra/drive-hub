@@ -42,7 +42,7 @@
         <p class="text-danger mt-3 mb-0 d-none" id="attendance-options-error" role="alert" hidden></p>
     </div>
     <div data-attendance-state="loading" class="p-6 placeholder-glow" role="status">@foreach(range(1,5) as $row)<div class="placeholder col-12 mb-4 py-3" aria-hidden="true"></div>@endforeach<span class="visually-hidden">Memuat absensi…</span></div>
-    <div data-attendance-state="error" class="alert alert-danger mx-6 mt-4 d-none" role="alert" hidden><p id="attendance-list-error"></p><button class="btn btn-primary" id="attendance-retry" type="button">Coba lagi</button></div>
+    <div data-attendance-state="error" class="alert alert-danger mx-6 mt-4 d-none" role="alert" hidden><p class="mb-3" id="attendance-list-error"></p><button class="btn btn-sm btn-label-danger" id="attendance-retry" type="button">Coba lagi</button></div>
     <div class="card-datatable">
         <table class="datatables-attendance table table-sm align-middle" id="attendance-table">
             <caption class="caption-top px-4 pt-0">Jam masuk dan pulang yang diakui (WIB)</caption>

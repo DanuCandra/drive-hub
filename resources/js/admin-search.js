@@ -1,18 +1,24 @@
+export const SEARCH_GROUP_LABELS = {
+    workspace: 'Utama',
+    operational: 'Operasional',
+    master: 'Master Data',
+    report: 'Laporan',
+    system: 'Sistem',
+    configuration: 'Pengaturan',
+    personal: 'Akun',
+};
+
+export function searchGroupLabel(group) {
+    return SEARCH_GROUP_LABELS[group] ?? 'Lainnya';
+}
+
 // Autocomplete markup and interaction from Vuexy assets/js/main.js.
 // Menu data comes from the authorized Blade navigation instead of the template's example JSON.
 export function initializeTemplateSearch() {
     const entries = [...document.getElementById('admin-search-data').content.querySelectorAll('a')];
-    const groups = {
-        workspace: 'Utama',
-        operational: 'Operasional',
-        master: 'Master Data',
-        report: 'Laporan',
-        system: 'Sistem',
-        personal: 'Akun',
-    };
     const navigation = {};
     entries.forEach((element) => {
-        const category = groups[element.dataset.searchGroup];
+        const category = searchGroupLabel(element.dataset.searchGroup);
         (navigation[category] ??= []).push({
             name: element.textContent.trim(),
             url: element.href,

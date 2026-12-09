@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
-import { CloudOff } from '@lucide/vue';
 import AppBrand from '@/components/app/AppBrand.vue';
-import DesignSystemButton from '@/components/app/DesignSystemButton.vue';
 import UiMobileLoginSurface from '@/components/app/UiMobileLoginSurface.vue';
 import UiMobileState from '@/components/app/UiMobileState.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -29,6 +27,7 @@ const login = computed(
 );
 const pendingIdentity = computed(
     () =>
+        route.matched.length === 0 ||
         auth.status === 'error' ||
         auth.status === 'idle' ||
         (auth.status === 'loading' && !auth.account) ||
@@ -54,7 +53,7 @@ async function retry(): Promise<void> {
 }
 </script>
 <template>
-    <div v-if="login" class="ui-mobile-body ui-mobile-login-screen">
+    <div v-if="login" class="ui-mobile-login-screen">
         <div class="ui-mobile">
             <a class="ui-mobile-skip" href="#main-content">Lewati ke konten</a>
             <main id="main-content" class="ui-mobile-content" tabindex="-1">
@@ -71,29 +70,17 @@ async function retry(): Promise<void> {
             </main>
         </div>
     </div>
-    <div v-else-if="pendingIdentity" class="ds-preview portal-root">
-        <main id="main-content" class="ds-phone ds-login" tabindex="-1">
-            <header class="ds-app-header ds-login-header">
-                <AppBrand class="ds-brand ds-brand--inverse" compact />
-                <h1>DriveHub</h1>
-            </header>
-            <section v-if="auth.status === 'error'" class="ds-data-state" role="alert">
-                <CloudOff class="ds-state-icon" aria-hidden="true" />
-                <h2>Akun belum dapat dimuat</h2>
-                <p>{{ auth.error }}</p>
-                <DesignSystemButton @click="retry">Coba lagi</DesignSystemButton>
-            </section>
-            <div
-                v-else
-                class="ds-login-content auth-loading"
-                role="status"
-                aria-label="Memuat akun"
-            >
-                <span class="ds-sr-only">Memuat akun…</span>
-                <div class="ds-skeleton auth-loading-field" aria-hidden="true" />
-                <div class="ds-skeleton auth-loading-field" aria-hidden="true" />
-                <div class="ds-skeleton auth-loading-field" aria-hidden="true" />
-            </div>
+    <div v-else-if="pendingIdentity" class="ui-mobile">
+        <header class="ui-mobile-header">
+            <AppBrand compact company-name="PT AST INDONESIA" class="ui-mobile-brand" />
+        </header>
+        <main id="main-content" class="ui-mobile-content ui-mobile-standard" tabindex="-1">
+            <UiMobileState
+                :state="auth.status === 'error' ? 'error' : 'loading'"
+                title="Sesi belum dapat dimuat"
+                :description="auth.error"
+                @retry="retry"
+            />
         </main>
     </div>
     <RouterView v-else />

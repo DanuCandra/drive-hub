@@ -150,6 +150,150 @@ class ScheduledReportDeliveryTest extends TestCase
         ]);
     }
 
+    public function test_deliveries_endpoint_supports_pagination_filtering_search_and_validation(): void
+    {
+        $it = User::factory()->it()->create();
+        $ga = User::factory()->ga()->create();
+        $this->getJson(self::URL.'/deliveries')->assertUnauthorized();
+
+        $this->actingAs($it);
+        $this->saveSchedule('daily', ['recipients' => ['ops@example.test']]);
+        $this->saveSchedule('monthly', ['day_of_month' => 1, 'recipients' => ['finance@example.test']]);
+        $dailyScheduleId = (int) DB::table('report_schedules')->where('code', 'DAILY')->value('id');
+        $monthlyScheduleId = (int) DB::table('report_schedules')->where('code', 'MONTHLY')->value('id');
+
+        for ($i = 1; $i <= 12; $i++) {
+            $isMonthly = $i % 3 === 0;
+            $status = match (true) {
+                $i === 12 => 'failed',
+                $i === 11 => 'pending',
+                default => 'sent',
+            };
+            $runId = DB::table('report_runs')->insertGetId([
+                'report_schedule_id' => $isMonthly ? $monthlyScheduleId : $dailyScheduleId,
+                'generation_key' => Str::uuid()->toString(),
+                'send_time_version' => 1,
+                'report_type' => $isMonthly ? 'monthly' : 'daily',
+                'period_start' => sprintf('2026-11-%02d', $i),
+                'period_end' => sprintf('2026-11-%02d', $i),
+                'timezone' => 'Asia/Jakarta',
+                'snapshot_at' => '2026-12-01 00:00:00.000000',
+                'status' => 'generated',
+                'file_disk' => 'local',
+                'file_path' => "reports/test-$i.xlsx",
+                'row_count' => 1,
+                'parameters' => json_encode(['scheduled_time' => '07:00'], JSON_THROW_ON_ERROR),
+                'requested_by_user_id' => $i === 12 ? $it->id : null,
+                'generated_at' => '2026-12-01 00:00:00.000000',
+                'created_at' => '2026-12-01 00:00:00.000000',
+                'updated_at' => '2026-12-01 00:00:00.000000',
+            ]);
+            DB::table('report_deliveries')->insert([
+                'report_run_id' => $runId,
+                'email' => $isMonthly ? "finance-$i@example.test" : "ops-$i@example.test",
+                'status' => $status,
+                'attempts' => $status === 'pending' ? 0 : 1,
+                'queued_at' => sprintf('2026-12-01 00:%02d:00.000000', $i),
+                'sent_at' => $status === 'sent' ? sprintf('2026-12-01 00:%02d:05.000000', $i) : null,
+                'failed_at' => $status === 'failed' ? sprintf('2026-12-01 00:%02d:05.000000', $i) : null,
+                'error_message' => $status === 'failed' ? 'SMTP 100% rejected recipient' : null,
+                'created_at' => '2026-12-01 00:00:00.000000',
+                'updated_at' => '2026-12-01 00:00:00.000000',
+            ]);
+        }
+
+        // A run without a stored workbook file must remain excluded from delivery history.
+        $noFileRunId = DB::table('report_runs')->insertGetId([
+            'report_schedule_id' => $dailyScheduleId,
+            'generation_key' => Str::uuid()->toString(),
+            'send_time_version' => 1,
+            'report_type' => 'daily',
+            'period_start' => '2026-11-28',
+            'period_end' => '2026-11-28',
+            'timezone' => 'Asia/Jakarta',
+            'snapshot_at' => '2026-12-01 00:00:00.000000',
+            'status' => 'failed',
+            'file_disk' => null,
+            'file_path' => null,
+            'row_count' => 0,
+            'created_at' => '2026-12-01 00:00:00.000000',
+            'updated_at' => '2026-12-01 00:00:00.000000',
+        ]);
+        DB::table('report_deliveries')->insert([
+            'report_run_id' => $noFileRunId,
+            'email' => 'hidden@example.test',
+            'status' => 'failed',
+            'attempts' => 1,
+            'queued_at' => '2026-12-01 01:00:00.000000',
+            'failed_at' => '2026-12-01 01:00:05.000000',
+            'created_at' => '2026-12-01 01:00:00.000000',
+            'updated_at' => '2026-12-01 01:00:00.000000',
+        ]);
+
+        $this->getJson(self::URL.'/deliveries')
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonCount(10, 'data.deliveries')
+            ->assertJsonPaths([
+                'data.deliveries.0.email' => 'finance-12@example.test',
+                'data.deliveries.0.test' => true,
+                'meta.total' => 12,
+                'meta.unfiltered_total' => 12,
+                'meta.current_page' => 1,
+                'meta.per_page' => 10,
+                'meta.last_page' => 2,
+            ]);
+
+        $this->getJson(self::URL.'/deliveries?page=2&per_page=10')
+            ->assertOk()
+            ->assertJsonCount(2, 'data.deliveries')
+            ->assertJsonPaths([
+                'data.deliveries.0.email' => 'ops-2@example.test',
+                'data.deliveries.1.email' => 'ops-1@example.test',
+                'meta.current_page' => 2,
+            ]);
+
+        $this->getJson(self::URL.'/deliveries?per_page=25')
+            ->assertOk()
+            ->assertJsonCount(12, 'data.deliveries')
+            ->assertJsonPath('meta.last_page', 1);
+
+        $this->getJson(self::URL.'/deliveries?frequency=monthly')
+            ->assertOk()
+            ->assertJsonCount(4, 'data.deliveries')
+            ->assertJsonPaths(['meta.total' => 4, 'meta.unfiltered_total' => 12]);
+
+        $this->getJson(self::URL.'/deliveries?status=failed')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.deliveries')
+            ->assertJsonPath('data.deliveries.0.email', 'finance-12@example.test');
+
+        $this->getJson(self::URL.'/deliveries?q='.urlencode('100%'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data.deliveries')
+            ->assertJsonPath('data.deliveries.0.email', 'finance-12@example.test');
+
+        $this->getJson(self::URL.'/deliveries?q=2026-11-05')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.deliveries')
+            ->assertJsonPath('data.deliveries.0.email', 'ops-5@example.test');
+
+        $this->getJson(self::URL.'/deliveries?q=uji')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.deliveries')
+            ->assertJsonPath('data.deliveries.0.test', true);
+
+        $this->getJson(self::URL.'/deliveries?frequency=weekly&status=unknown&per_page=15')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['frequency', 'status', 'per_page']);
+
+        $this->flushSession();
+        $this->actingAs($ga);
+        $this->getJson(self::URL.'/deliveries')->assertForbidden();
+        DB::table('role_permissions')->insert(['role' => 'ga', 'ability' => 'settings.view']);
+        $this->getJson(self::URL.'/deliveries')->assertOk()->assertJsonPath('meta.total', 12);
+    }
+
     /** @param array<string, mixed> $fields
      * @return array<string, mixed>
      */

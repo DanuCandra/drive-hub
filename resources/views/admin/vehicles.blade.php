@@ -1,7 +1,7 @@
 {{-- Vuexy app-user-list table and app-user-view-account edit modal. --}}
 <section class="card" id="admin-vehicles" data-url="{{ route('api.v1.vehicles.index') }}" data-can-create="{{ auth()->user()->can('master.vehicles.create') ? 'true' : 'false' }}" data-can-edit="{{ auth()->user()->can('master.vehicles.edit') ? 'true' : 'false' }}" data-can-delete="{{ auth()->user()->can('master.vehicles.delete') ? 'true' : 'false' }}" aria-busy="true">
     <div data-vehicles-state="loading" class="p-6 placeholder-glow" role="status">@foreach(range(1,5) as $row)<div class="placeholder col-12 mb-4 py-3" aria-hidden="true"></div>@endforeach<span class="visually-hidden">Memuat kendaraan…</span></div>
-    <div data-vehicles-state="error" class="alert alert-danger mx-6 mt-4 d-none" role="alert" hidden><p id="vehicle-list-error"></p><button class="btn btn-primary" id="vehicle-retry" type="button">Coba lagi</button></div>
+    <div data-vehicles-state="error" class="alert alert-danger mx-6 mt-4 d-none" role="alert" hidden><p class="mb-3" id="vehicle-list-error"></p><button class="btn btn-sm btn-label-danger" id="vehicle-retry" type="button">Coba lagi</button></div>
     <div class="card-datatable"><table class="datatables-vehicles table" id="vehicles-table"><caption class="visually-hidden">Daftar kendaraan</caption><thead class="border-top"><tr><th></th><th>Plat nomor</th><th>Brand</th><th>Model</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
 </section>
 <div class="modal fade" id="vehicle-editor" tabindex="-1" aria-labelledby="vehicle-editor-title" aria-hidden="true"><div class="modal-dialog modal-lg modal-simple modal-dialog-centered modal-edit-user"><div class="modal-content"><div class="modal-body">

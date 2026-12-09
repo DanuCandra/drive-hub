@@ -20,7 +20,7 @@
                 </div>
                 <span class="badge" data-attendance-status></span>
             </div>
-            <div class="card-body">
+            <div class="card-body pt-6">
                 <dl class="row g-4 mb-0">
                     <div class="col-sm-4">
                         <dt class="text-body-secondary fw-normal mb-1">Clock In</dt>
@@ -36,12 +36,12 @@
                     </div>
                     <div class="col-sm-4"><dt class="text-body-secondary fw-normal mb-1">Waktu kerja</dt><dd class="h6 mb-0" data-work-duration></dd></div>
                 </dl>
-                @can('attendance.edit')
-                    <div class="border-top pt-4 mt-4">
-                        <button class="btn btn-primary d-none" type="button" id="attendance-correct" hidden><i class="icon-base ti tabler-pencil icon-xs me-2" aria-hidden="true"></i>Koreksi jam</button>
-                    </div>
-                @endcan
             </div>
+            @can('attendance.edit')
+                <div class="card-footer border-top pt-5 d-none" data-attendance-correct-footer hidden>
+                    <button class="btn btn-primary d-none" type="button" id="attendance-correct" hidden><i class="icon-base ti tabler-pencil icon-xs me-2" aria-hidden="true"></i>Koreksi jam</button>
+                </div>
+            @endcan
         </div>
         <div class="row g-6 align-items-start">
             <div class="col-12 col-xl-5">

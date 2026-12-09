@@ -9,6 +9,7 @@ import {
 export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy }) {
     const modalRoot = document.getElementById('admin-attendance-correction');
     const trigger = document.getElementById('attendance-correct');
+    const footer = root.querySelector('[data-attendance-correct-footer]');
     if (!modalRoot) return { render() {}, isSaving: () => false };
     const modal = bootstrap.Modal.getOrCreateInstance(modalRoot);
     const form = document.getElementById('attendance-correction-form');
@@ -113,7 +114,9 @@ export function initializeAttendanceCorrection(root, { reload, isBusy, onBusy })
     return {
         render(next) {
             data = next;
-            visible(trigger, next.correction_actions.can_edit);
+            const canEdit = Boolean(next.correction_actions?.can_edit);
+            visible(trigger, canEdit);
+            if (footer) visible(footer, canEdit);
         },
         isSaving: () => saving,
     };

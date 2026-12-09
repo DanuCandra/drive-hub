@@ -93,12 +93,6 @@ router.beforeEach(async (to) => {
 });
 router.afterEach((to) => {
     document.title = String(to.meta.title ?? 'DriveHub') + ' · AST DriveHub';
-    document
-        .querySelector('meta[name="theme-color"]')
-        ?.setAttribute(
-            'content',
-            to.name === 'login' || to.meta.livePortal ? '#164e4a' : '#183153',
-        );
     void nextTick(() => document.getElementById('main-content')?.focus({ preventScroll: true }));
 });
 export default router;

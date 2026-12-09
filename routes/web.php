@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminLogoutController;
 use App\Http\Controllers\AdminWorkspaceController;
+use App\Http\Controllers\UiMobileSandboxController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
@@ -14,8 +15,7 @@ Route::withoutMiddleware([
 ])->group(function (): void {
     Route::view('/', 'app')->name('home');
     Route::view('/login', 'app')->name('login');
-    Route::view('/ui-mobile/{path?}', 'ui-mobile')->where('path', '.*')->name('ui-mobile');
-
+    Route::get('/ui-mobile/{path?}', UiMobileSandboxController::class)->where('path', '.*')->name('ui-mobile');
 });
 
 Route::middleware(['auth:web', 'account.active', 'auth.session'])->group(function (): void {

@@ -39,4 +39,14 @@ class UiMobileFoundationTest extends TestCase
         $this->postJson('/ui-mobile/driver', ['role' => 'it'])->assertMethodNotAllowed();
         $this->postJson('/ui-mobile/api/clock-in', [])->assertMethodNotAllowed();
     }
+
+    public function test_preview_routes_return_not_found_in_production(): void
+    {
+        $this->withoutVite();
+        $this->app['env'] = 'production';
+
+        foreach (['/ui-mobile', '/ui-mobile/login', '/ui-mobile/driver', '/ui-mobile/user/account'] as $path) {
+            $this->get($path)->assertNotFound();
+        }
+    }
 }

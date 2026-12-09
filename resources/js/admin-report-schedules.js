@@ -1,6 +1,14 @@
 import { notify } from './admin-notifications';
 import { http, apiErrors, apiMessage } from './services/http';
 import { createUuid } from './lib/uuid';
+import {
+    escapeTableText,
+    normalizeTemplateTable,
+    templateTableControl,
+    templateTableLanguage,
+    templateTableLayout,
+    templateTableResponsive,
+} from './admin-datatables';
 
 function visible(element, show) {
     element.hidden = !show;
@@ -16,12 +24,12 @@ export async function initializeReportSchedules() {
     const recipientOptions = root.querySelector('#report-recipient-options');
     const knownRecipients = new Set();
     const deliveryPanel = root.querySelector('[data-delivery-panel]');
+    const deliveryFilters = deliveryPanel.querySelector('[data-delivery-filters]');
     const historyRefresh = deliveryPanel.querySelector('[data-delivery-refresh]');
-    const historyList = deliveryPanel.querySelector('[data-delivery-list]');
+    const historyTableWrap = deliveryPanel.querySelector('[data-delivery-table]');
     const historyLoading = deliveryPanel.querySelector('[data-delivery-loading]');
-    const historyEmpty = deliveryPanel.querySelector('[data-delivery-empty]');
     const historyError = deliveryPanel.querySelector('[data-delivery-error]');
-    const deliveryTemplate = root.querySelector('[data-delivery-template]');
+    const historyRetry = deliveryPanel.querySelector('[data-delivery-retry]');
     const reportDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' });
     const deliveryDate = new Intl.DateTimeFormat('id-ID', {
         dateStyle: 'medium',
@@ -36,6 +44,8 @@ export async function initializeReportSchedules() {
     let testUrl;
     let testId;
     let testBusy = false;
+    let deliveriesTable;
+    let deliveryRequest;
     const forms = [...ready.querySelectorAll('[data-schedule]')].map(setupForm);
 
     function showRecipientOptions(emails) {
@@ -43,55 +53,150 @@ export async function initializeReportSchedules() {
         recipientOptions.replaceChildren(...[...knownRecipients].sort().map((email) => new Option(email, email)));
     }
 
-    async function loadDeliveries() {
-        if (historyRefresh.disabled) return;
-        historyRefresh.disabled = true;
-        deliveryPanel.setAttribute('aria-busy', 'true');
-        for (const element of [historyList, historyEmpty, historyError]) visible(element, false);
-        visible(historyLoading, true);
-        try {
-            const { data } = await http.get(root.dataset.deliveriesUrl);
-            const deliveries = data.data.deliveries;
-            historyList.replaceChildren(...deliveries.map(renderDelivery));
-            visible(historyList, deliveries.length > 0);
-            visible(historyEmpty, deliveries.length === 0);
-        } catch (error) {
-            historyError.textContent = apiMessage(error);
-            visible(historyError, true);
-        } finally {
-            visible(historyLoading, false);
-            historyRefresh.disabled = false;
-            deliveryPanel.setAttribute('aria-busy', 'false');
-        }
+    function deliveryPeriod(delivery) {
+        const format = (value) => reportDate.format(new Date(`${value}T00:00:00+07:00`));
+        return delivery.period_start === delivery.period_end
+            ? format(delivery.period_start)
+            : `${format(delivery.period_start)} – ${format(delivery.period_end)}`;
     }
 
-    function renderDelivery(delivery) {
-        const item = deliveryTemplate.content.firstElementChild.cloneNode(true);
-        const frequency = delivery.frequency === 'monthly' ? 'Bulanan' : 'Harian';
-        const date = (value) => reportDate.format(new Date(`${value}T00:00:00+07:00`));
-        const period = delivery.period_start === delivery.period_end
-            ? date(delivery.period_start)
-            : `${date(delivery.period_start)} – ${date(delivery.period_end)}`;
-        item.querySelector('[data-delivery-name]').textContent = delivery.test ? `${frequency} · Uji` : frequency;
-        item.querySelector('[data-delivery-meta]').textContent = `${period} · ${delivery.email}${delivery.scheduled_time ? ` · Jadwal ${delivery.scheduled_time} WIB` : ''}`;
+    function deliveryStatusMeta(delivery) {
         const states = {
             sent: ['Terkirim', 'success'],
             failed: ['Gagal', 'danger'],
             sending: ['Mengirim', 'info'],
             pending: [delivery.attempts > 0 ? 'Menunggu ulang' : 'Dalam antrean', 'secondary'],
         };
-        const [label, color] = states[delivery.status];
-        const status = item.querySelector('[data-delivery-status]');
-        status.textContent = label;
-        status.classList.add(`bg-label-${color}`);
-        const remark = item.querySelector('[data-delivery-message]');
-        remark.textContent = delivery.error_message ?? '';
-        remark.hidden = !delivery.error_message;
-        const at = item.querySelector('[data-delivery-time]');
-        at.dateTime = delivery.recorded_at;
-        at.textContent = `${deliveryDate.format(new Date(delivery.recorded_at))} WIB`;
+        return states[delivery.status] ?? [delivery.status, 'secondary'];
+    }
 
-        return item;
+    function ensureDeliveriesTable() {
+        if (deliveriesTable) return deliveriesTable;
+        const text = DataTable.render.text();
+        deliveriesTable = new DataTable('#report-deliveries-table', {
+            serverSide: true,
+            processing: true,
+            searchDelay: 350,
+            ordering: false,
+            layout: templateTableLayout('Cari email, periode, atau keterangan'),
+            language: {
+                ...templateTableLanguage,
+                emptyTable: 'Belum ada riwayat pengiriman',
+                zeroRecords: 'Riwayat pengiriman tidak ditemukan',
+            },
+            responsive: templateTableResponsive((row) => `${row.frequency === 'monthly' ? 'Bulanan' : 'Harian'} · ${row.email}`),
+            columns: [
+                templateTableControl,
+                {
+                    data: 'recorded_at',
+                    className: 'text-nowrap',
+                    render: (value, type) => {
+                        const formatted = `${deliveryDate.format(new Date(value)).replace('.', ':')} WIB`;
+                        return type === 'display'
+                            ? `<time datetime="${escapeTableText(value)}">${escapeTableText(formatted)}</time>`
+                            : formatted;
+                    },
+                },
+                {
+                    data: 'frequency',
+                    className: 'all',
+                    render: (frequency, type, row) => {
+                        const label = frequency === 'monthly' ? 'Bulanan' : 'Harian';
+                        const period = deliveryPeriod(row);
+                        const schedule = row.scheduled_time ? ` · Jadwal ${row.scheduled_time} WIB` : '';
+                        if (type !== 'display') {
+                            return `${label}${row.test ? ' Uji' : ''} ${period}`;
+                        }
+                        const testBadge = row.test ? '<span class="badge bg-label-info ms-2">Uji</span>' : '';
+                        return `<span class="d-block fw-medium">${escapeTableText(label)}${testBadge}</span><small class="text-body-secondary">${escapeTableText(`${period}${schedule}`)}</small>`;
+                    },
+                },
+                {
+                    data: 'email',
+                    className: 'text-break',
+                    render: text,
+                },
+                {
+                    data: 'attempts',
+                    className: 'text-nowrap',
+                    render: (value) => `${Number(value ?? 0)}×`,
+                },
+                {
+                    data: 'status',
+                    className: 'all text-nowrap',
+                    render: (_value, type, row) => {
+                        const [label, color] = deliveryStatusMeta(row);
+                        return type === 'display'
+                            ? `<span class="badge bg-label-${color}">${escapeTableText(label)}</span>`
+                            : label;
+                    },
+                },
+                {
+                    data: 'error_message',
+                    render: (value, type) => {
+                        if (!value) {
+                            return type === 'display' ? '<span class="text-body-secondary">—</span>' : '';
+                        }
+                        return type === 'display'
+                            ? `<span class="small text-danger text-break">${escapeTableText(value)}</span>`
+                            : value;
+                    },
+                },
+            ],
+            drawCallback: () => normalizeTemplateTable(deliveryPanel),
+            ajax: async (query, callback) => {
+                deliveryRequest?.abort();
+                const request = new AbortController();
+                deliveryRequest = request;
+                historyRefresh.disabled = true;
+                visible(historyError, false);
+                deliveryPanel.setAttribute('aria-busy', 'true');
+                try {
+                    const params = {
+                        ...Object.fromEntries(new FormData(deliveryFilters)),
+                        q: query.search.value,
+                        page: Math.floor(query.start / query.length) + 1,
+                        per_page: query.length,
+                    };
+                    Object.keys(params).forEach((key) => {
+                        if (params[key] === '') delete params[key];
+                    });
+                    const { data } = await http.get(root.dataset.deliveriesUrl, {
+                        signal: request.signal,
+                        params,
+                    });
+                    if (request.signal.aborted) return;
+                    visible(historyTableWrap, true);
+                    callback({
+                        draw: query.draw,
+                        data: data.data.deliveries,
+                        recordsTotal: data.meta.unfiltered_total,
+                        recordsFiltered: data.meta.total,
+                    });
+                } catch (error) {
+                    if (request.signal.aborted) return;
+                    historyError.querySelector('[data-delivery-error-message]').textContent =
+                        Object.values(apiErrors(error)).flat()[0] ?? apiMessage(error);
+                    callback({ draw: query.draw, data: [], recordsTotal: 0, recordsFiltered: 0 });
+                    visible(historyError, true);
+                } finally {
+                    if (deliveryRequest === request) {
+                        visible(historyLoading, false);
+                        historyRefresh.disabled = false;
+                        deliveryPanel.setAttribute('aria-busy', 'false');
+                    }
+                }
+            },
+        });
+        return deliveriesTable;
+    }
+
+    function reloadDeliveries(resetPaging = false) {
+        if (!deliveriesTable) {
+            ensureDeliveriesTable();
+            return;
+        }
+        deliveriesTable.ajax.reload(null, resetPaging);
     }
 
     function openTest(form, recipients) {
@@ -139,7 +244,7 @@ export async function initializeReportSchedules() {
             testSubmit.textContent = 'Kirim email uji';
             testForm.setAttribute('aria-busy', 'false');
             if (sent) testModal.hide();
-            void loadDeliveries();
+            reloadDeliveries(true);
         }
     });
 
@@ -312,7 +417,7 @@ export async function initializeReportSchedules() {
                 const { data } = await http.put(form.dataset.updateUrl, draft);
                 render(data.data, canEdit);
                 notify('success', 'Jadwal email tersimpan.');
-                void loadDeliveries();
+                reloadDeliveries(true);
             } catch (error) {
                 let shown = false;
                 for (const [key, messages] of Object.entries(apiErrors(error))) {
@@ -358,7 +463,7 @@ export async function initializeReportSchedules() {
                 form.render(data.data.schedules[form.frequency], data.data.can_edit, data.data.schedules[form.frequency].can_send_test),
             );
             visible(ready, true);
-            void loadDeliveries();
+            reloadDeliveries(false);
         } catch (error) {
             errorPanel.querySelector('[data-schedules-error-message]').textContent =
                 apiMessage(error);
@@ -369,7 +474,16 @@ export async function initializeReportSchedules() {
         }
     }
 
-    historyRefresh.addEventListener('click', () => void loadDeliveries());
+    deliveryFilters.addEventListener('submit', (event) => event.preventDefault());
+    deliveryFilters.addEventListener('change', () => reloadDeliveries(true));
+    deliveryFilters.addEventListener('reset', () =>
+        queueMicrotask(() => {
+            if (!deliveriesTable) return;
+            deliveriesTable.search('').ajax.reload();
+        }),
+    );
+    historyRefresh.addEventListener('click', () => reloadDeliveries(false));
+    historyRetry.addEventListener('click', () => reloadDeliveries(false));
     root.querySelector('[data-schedules-retry]').addEventListener('click', () => void load());
     await load();
 }

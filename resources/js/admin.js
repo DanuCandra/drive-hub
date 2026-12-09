@@ -204,31 +204,71 @@ async function initializeWorkspace() {
                 : 'none';
     });
 
+    function syncTemplateConfig() {
+        const config = window.config;
+        if (!config) return;
+        config.colors = {
+            primary: Helpers.getCssVar('primary'),
+            secondary: Helpers.getCssVar('secondary'),
+            success: Helpers.getCssVar('success'),
+            info: Helpers.getCssVar('info'),
+            warning: Helpers.getCssVar('warning'),
+            danger: Helpers.getCssVar('danger'),
+            dark: Helpers.getCssVar('dark'),
+            black: Helpers.getCssVar('pure-black'),
+            white: Helpers.getCssVar('white'),
+            cardColor: Helpers.getCssVar('paper-bg'),
+            bodyBg: Helpers.getCssVar('body-bg'),
+            bodyColor: Helpers.getCssVar('body-color'),
+            headingColor: Helpers.getCssVar('heading-color'),
+            textMuted: Helpers.getCssVar('secondary-color'),
+            borderColor: Helpers.getCssVar('border-color'),
+        };
+        config.colors_label = {
+            primary: Helpers.getCssVar('primary-bg-subtle'),
+            secondary: Helpers.getCssVar('secondary-bg-subtle'),
+            success: Helpers.getCssVar('success-bg-subtle'),
+            info: Helpers.getCssVar('info-bg-subtle'),
+            warning: Helpers.getCssVar('warning-bg-subtle'),
+            danger: Helpers.getCssVar('danger-bg-subtle'),
+            dark: Helpers.getCssVar('dark-bg-subtle'),
+        };
+        config.fontFamily = Helpers.getCssVar('font-family-base');
+    }
+
+    function applyThemeChange(theme, focus = false) {
+        Helpers.setTheme(theme);
+        if (focus) {
+            Helpers.showActiveTheme(theme, true);
+        }
+        Helpers.switchImage(root.dataset.bsTheme);
+        window.isDarkStyle = Helpers.isDarkStyle();
+        syncTemplateConfig();
+        document.dispatchEvent(
+            new CustomEvent('drivehub:theme-changed', {
+                detail: { theme: root.dataset.bsTheme, preference: theme },
+            }),
+        );
+    }
+
     Helpers.showActiveTheme(selectedTheme);
     document.querySelectorAll('[data-bs-theme-value]').forEach((button) => {
         const active = button.dataset.bsThemeValue === selectedTheme;
         button.classList.toggle('active', active);
         button.setAttribute('aria-pressed', String(active));
-        button.addEventListener('click', async () => {
+        button.addEventListener('click', () => {
             selectedTheme = button.dataset.bsThemeValue;
             try {
                 Helpers.setStoredTheme(root.dataset.template, selectedTheme);
             } catch {
                 // The active page remains usable without browser storage.
             }
-            Helpers.setTheme(selectedTheme);
-            Helpers.showActiveTheme(selectedTheme, true);
-            Helpers.switchImage(root.dataset.bsTheme);
-            window.isDarkStyle = Helpers.isDarkStyle();
-            await loadScript(configUrl);
+            applyThemeChange(selectedTheme, true);
         });
     });
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', async () => {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
         if (selectedTheme !== 'system') return;
-        Helpers.setTheme('system');
-        Helpers.switchImage(root.dataset.bsTheme);
-        window.isDarkStyle = Helpers.isDarkStyle();
-        await loadScript(configUrl);
+        applyThemeChange('system');
     });
     await loadScript(autocompleteUrl);
     initializeTemplateSearch();
@@ -261,16 +301,16 @@ async function initializeWorkspace() {
         const { initializeSmtpSettings } = await import('./admin-smtp-settings.js');
         await initializeSmtpSettings();
     }
-    if (document.getElementById('admin-report-schedules')) {
-        const { initializeReportSchedules } = await import('./admin-report-schedules.js');
-        await initializeReportSchedules();
-    }
     if (
         document.querySelector(
-            '.datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance, #admin-attendance-report, #admin-attendance-report-monthly-detail, #security-history, #active-work-sessions, #admin-audit-log',
+            '.datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance, #admin-attendance-report, #admin-attendance-report-monthly-detail, #security-history, #active-work-sessions, #admin-audit-log, #admin-report-schedules',
         )
     ) {
         await loadScript(dataTablesUrl);
+    }
+    if (document.getElementById('admin-report-schedules')) {
+        const { initializeReportSchedules } = await import('./admin-report-schedules.js');
+        await initializeReportSchedules();
     }
     if (document.getElementById('admin-accounts')) {
         const { initializeAccounts } = await import('./admin-accounts.js');

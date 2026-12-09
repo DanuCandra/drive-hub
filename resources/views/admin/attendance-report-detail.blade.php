@@ -15,7 +15,7 @@
     </div>
     <div class="alert alert-warning d-none" data-report-detail-state="empty" role="status" hidden>Laporan ini tidak ditemukan.</div>
     <div class="alert alert-danger d-none" data-report-detail-state="error" role="alert" hidden>
-        <p data-report-detail-error></p><button type="button" class="btn btn-primary" data-report-detail-retry>Coba lagi</button>
+        <p class="mb-3" data-report-detail-error></p><button type="button" class="btn btn-sm btn-label-danger" data-report-detail-retry>Coba lagi</button>
     </div>
     <div class="d-none" data-report-detail-state="ready" hidden>
         <div class="card mb-6">

@@ -5,7 +5,7 @@
         <span class="visually-hidden">Memuat hak akses...</span>
     </div>
     <div data-permissions-state="error" class="alert alert-danger d-none" role="alert" hidden>
-        <p data-permissions-error></p><button type="button" class="btn btn-primary" id="permissions-retry">Coba lagi</button>
+        <p class="mb-3" data-permissions-error></p><button type="button" class="btn btn-sm btn-label-danger" id="permissions-retry">Coba lagi</button>
     </div>
     <form id="permissions-form" class="card d-none" data-permissions-state="ready" hidden>
         <div class="card-header sticky-element bg-label-secondary d-flex align-items-center justify-content-between flex-wrap gap-4">

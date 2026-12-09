@@ -6,7 +6,7 @@
         <div class="col-md-6 user_status"><label class="visually-hidden" for="account-status-filter">Status</label><select class="form-select text-capitalize" id="account-status-filter"><option value="">Semua status</option><option value="1">Aktif</option><option value="0">Nonaktif</option></select></div>
     </div></div>
     <div data-accounts-state="loading" class="p-6 placeholder-glow" role="status">@foreach(range(1,5) as $row)<div class="placeholder col-12 mb-4 py-3" aria-hidden="true"></div>@endforeach<span class="visually-hidden">Memuat akun…</span></div>
-    <div data-accounts-state="error" class="alert alert-danger mx-6 mt-4 d-none" role="alert" hidden><p data-list-error></p><button class="btn btn-primary" id="account-retry" type="button">Coba lagi</button></div>
+    <div data-accounts-state="error" class="alert alert-danger mx-6 mt-4 d-none" role="alert" hidden><p class="mb-3" data-list-error></p><button class="btn btn-sm btn-label-danger" id="account-retry" type="button">Coba lagi</button></div>
     <div class="card-datatable" id="account-results"><table class="datatables-users table" id="accounts-table"><caption class="visually-hidden">Daftar akun</caption><thead class="border-top"><tr><th></th><th>NIK</th><th>Nama</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
 </section>
 <div class="modal fade" tabindex="-1" id="account-editor" aria-labelledby="account-editor-title" aria-hidden="true">

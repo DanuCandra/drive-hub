@@ -28,6 +28,7 @@ export function initializeAccount() {
         if (busy) return;
         form.querySelectorAll('[data-field-error]').forEach((element) => {
             visible(element, false);
+            element.classList.remove('d-block');
             form.elements.namedItem(element.dataset.fieldError).classList.remove('is-invalid');
             form.elements.namedItem(element.dataset.fieldError).removeAttribute('aria-invalid');
         });
@@ -41,6 +42,7 @@ export function initializeAccount() {
                 if (!element || !input) continue;
                 element.textContent = messages[0];
                 visible(element, true);
+                element.classList.add('d-block');
                 input.classList.add('is-invalid');
                 input.setAttribute('aria-invalid', 'true');
                 first ??= input;

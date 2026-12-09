@@ -66,7 +66,7 @@
             <span class="visually-hidden">Memuat rincian per hari…</span>
             @foreach(range(1, 4) as $row)<span class="placeholder col-12 mb-3 py-2" aria-hidden="true"></span>@endforeach
         </div>
-        <div class="alert alert-danger mx-6 mt-4 d-none" data-report-error role="alert" hidden><p data-report-message></p><button class="btn btn-primary" data-report-retry type="button">Coba lagi</button></div>
+        <div class="alert alert-danger mx-6 mt-4 d-none" data-report-error role="alert" hidden><p class="mb-3" data-report-message></p><button class="btn btn-sm btn-label-danger" data-report-retry type="button">Coba lagi</button></div>
         <div class="card-datatable d-none" data-report-table>
             <table class="table table-sm align-middle">
                 <caption class="visually-hidden">Jam masuk dan pulang yang diakui per hari (WIB)</caption>

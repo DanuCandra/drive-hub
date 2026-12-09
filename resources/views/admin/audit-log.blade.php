@@ -30,13 +30,13 @@
         <span class="visually-hidden">Memuat audit log…</span>
     </div>
     <div data-audit-error class="alert alert-danger mx-6 mt-4 d-none" role="alert" hidden>
-        <p data-audit-message class="mb-2"></p>
+        <p data-audit-message class="mb-3"></p>
         <button type="button" class="btn btn-sm btn-label-danger" data-audit-retry>Coba lagi</button>
     </div>
     <div class="card-datatable d-none" data-audit-table hidden>
         <table id="audit-log-table" class="table align-middle">
             <caption class="visually-hidden">Daftar aktivitas audit</caption>
-            <thead><tr><th aria-label="Rincian baris"></th><th>Waktu (WIB)</th><th>Pelaku</th><th>Tindakan</th><th>Data terkait</th><th>Aksi</th></tr></thead>
+            <thead class="border-top"><tr><th aria-label="Rincian baris"></th><th>Waktu (WIB)</th><th>Pelaku</th><th>Tindakan</th><th>Data terkait</th><th>Aksi</th></tr></thead>
         </table>
     </div>
 

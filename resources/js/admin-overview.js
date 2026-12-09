@@ -40,6 +40,8 @@ export async function initializeOverview(loadChart) {
     const cards = [...panel.querySelectorAll('[data-summary-value]')];
     let busy = false;
     let charts = [];
+    let latestOperations = null;
+    let themeFrame = 0;
 
     function show(state) {
         panel.querySelectorAll('[data-summary-state]').forEach((element) => {
@@ -101,9 +103,11 @@ export async function initializeOverview(loadChart) {
         charts.forEach((item) => item.destroy());
         charts = [];
 
+        const nextCharts = [];
+
         // Average Daily Sales from Vuexy Analytics.
-        if (hasHours) {
-            charts.push(
+        if (hasHours && window.ApexCharts) {
+            nextCharts.push(
                 new window.ApexCharts(document.getElementById('averageDailySales'), {
                     chart: {
                         ...chart,
@@ -136,8 +140,8 @@ export async function initializeOverview(loadChart) {
         }
 
         // Earning Reports from Vuexy Analytics.
-        if (hasTrend) {
-            charts.push(
+        if (hasTrend && window.ApexCharts) {
+            nextCharts.push(
                 new window.ApexCharts(document.getElementById('weeklyEarningReports'), {
                     chart: {
                         ...chart,
@@ -192,8 +196,8 @@ export async function initializeOverview(loadChart) {
         }
 
         // Support Tracker from Vuexy Analytics.
-        if (open.total) {
-            charts.push(
+        if (open.total && window.ApexCharts) {
+            nextCharts.push(
                 new window.ApexCharts(document.getElementById('supportTracker'), {
                     series: [waitingRate],
                     labels: ['Menunggu Clock Out'],
@@ -240,12 +244,14 @@ export async function initializeOverview(loadChart) {
                 }),
             );
         }
-        await Promise.all(charts.map((item) => item.render()));
+        charts = nextCharts;
+        await Promise.all(nextCharts.map((item) => item.render()));
     }
 
     async function load() {
         if (busy) return;
         busy = true;
+        latestOperations = null;
         panel.setAttribute('aria-busy', 'true');
         show('loading');
         try {
@@ -268,12 +274,17 @@ export async function initializeOverview(loadChart) {
                     completed_week: completed,
                     open_week: started - completed,
                 });
-                if (started || open.total) await loadChart();
+                if (started || open.total || days.some((day) => day.minutes !== null)) {
+                    await loadChart();
+                }
             }
             for (const card of cards)
                 card.textContent = number.format(counts[card.dataset.summaryValue]);
             show('ready');
-            if (hasAttendance) await renderAnalytics(operations);
+            if (hasAttendance) {
+                latestOperations = operations;
+                await renderAnalytics(operations);
+            }
         } catch (error) {
             panel.querySelector('[data-summary-error]').textContent = apiMessage(error);
             show('error');
@@ -282,6 +293,15 @@ export async function initializeOverview(loadChart) {
             panel.setAttribute('aria-busy', 'false');
         }
     }
+
+    document.addEventListener('drivehub:theme-changed', () => {
+        if (!hasAttendance || !latestOperations || busy) return;
+        cancelAnimationFrame(themeFrame);
+        themeFrame = requestAnimationFrame(() => {
+            if (!latestOperations || busy) return;
+            void renderAnalytics(latestOperations);
+        });
+    });
 
     panel.querySelector('[data-summary-retry]').addEventListener('click', load);
     await load();

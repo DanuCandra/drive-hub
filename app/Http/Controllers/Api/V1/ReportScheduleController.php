@@ -4,15 +4,18 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\AdminPermissions;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\ListReportDeliveriesRequest;
 use App\Http\Requests\Api\V1\SaveReportScheduleRequest;
 use App\Http\Requests\Api\V1\SendReportTestRequest;
 use App\Models\AuditLog;
 use App\ReportEmailSender;
 use App\ScheduledAttendanceReport;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ReportScheduleController extends Controller
 {
@@ -117,17 +120,62 @@ class ReportScheduleController extends Controller
         return $this->response(['status' => $delivery->status, 'error_message' => $delivery->error_message]);
     }
 
-    public function deliveries(Request $request): JsonResponse
+    public function deliveries(ListReportDeliveriesRequest $request): JsonResponse
     {
-        abort_unless($request->user()->can('settings.view'), 403, 'Akses tidak diizinkan.');
-        $rows = DB::table('report_deliveries as d')
+        $filters = $request->validated();
+        $baseQuery = DB::table('report_deliveries as d')
             ->join('report_runs as r', 'r.id', '=', 'd.report_run_id')
             ->join('report_schedules as s', 's.id', '=', 'r.report_schedule_id')
-            ->whereIn('s.code', ['DAILY', 'MONTHLY'])->whereNotNull('r.file_path')
-            ->orderByDesc('d.id')->limit(10)
-            ->get(['d.email', 'd.status', 'd.attempts', 'd.error_message', 'd.sent_at', 'd.failed_at', 'd.queued_at',
-                'r.report_type', 'r.period_start', 'r.period_end', 'r.parameters', 'r.requested_by_user_id'])
+            ->whereIn('s.code', ['DAILY', 'MONTHLY'])
+            ->whereNotNull('r.file_path');
+
+        $unfilteredTotal = (clone $baseQuery)->count();
+        $query = clone $baseQuery;
+
+        if (isset($filters['frequency'])) {
+            $query->where('r.report_type', $filters['frequency']);
+        }
+        if (isset($filters['status'])) {
+            $query->where('d.status', $filters['status']);
+        }
+        $keyword = trim($filters['q'] ?? '');
+        if ($keyword !== '') {
+            $term = '%'.str_replace(['!', '%', '_', '['], ['!!', '!%', '!_', '!['], $keyword).'%';
+            $query->where(function (Builder $search) use ($term, $keyword): void {
+                $search->whereRaw("d.email LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("d.error_message LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("CAST(r.period_start AS VARCHAR(10)) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("CAST(r.period_end AS VARCHAR(10)) LIKE ? ESCAPE '!'", [$term]);
+
+                $lower = mb_strtolower($keyword);
+                if (mb_strlen($lower) >= 3) {
+                    if (Str::startsWith('harian', $lower)) {
+                        $search->orWhere('r.report_type', 'daily');
+                    }
+                    if (Str::startsWith('bulanan', $lower)) {
+                        $search->orWhere('r.report_type', 'monthly');
+                    }
+                    if (Str::startsWith('uji', $lower)) {
+                        $search->orWhereNotNull('r.requested_by_user_id');
+                    }
+                }
+            });
+        }
+
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        $page = $query->orderByDesc('d.id')->paginate(
+            $perPage,
+            [
+                'd.id', 'd.email', 'd.status', 'd.attempts', 'd.error_message', 'd.sent_at', 'd.failed_at', 'd.queued_at',
+                'r.report_type', 'r.period_start', 'r.period_end', 'r.parameters', 'r.requested_by_user_id',
+            ],
+            'page',
+            (int) ($filters['page'] ?? 1),
+        );
+
+        $rows = collect($page->items())
             ->map(fn (object $row): array => [
+                'id' => (int) $row->id,
                 'email' => $row->email,
                 'frequency' => $row->report_type,
                 'test' => $row->requested_by_user_id !== null,
@@ -138,9 +186,20 @@ class ReportScheduleController extends Controller
                 'attempts' => (int) $row->attempts,
                 'error_message' => $row->error_message,
                 'recorded_at' => CarbonImmutable::parse($row->sent_at ?? $row->failed_at ?? $row->queued_at, 'UTC')->toIso8601String(),
-            ]);
+            ])
+            ->values()
+            ->all();
 
-        return $this->response(['deliveries' => $rows]);
+        return response()->json([
+            'data' => ['deliveries' => $rows],
+            'meta' => [
+                'total' => $page->total(),
+                'unfiltered_total' => $unfilteredTotal,
+                'current_page' => $page->currentPage(),
+                'per_page' => $page->perPage(),
+                'last_page' => $page->lastPage(),
+            ],
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /** @return array<string, mixed> */

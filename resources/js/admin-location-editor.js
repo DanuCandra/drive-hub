@@ -43,6 +43,7 @@ export async function initializeLocationEditor() {
         form.querySelectorAll('[data-field-error]').forEach((el) => {
             el.textContent = '';
             el.classList.add('d-none');
+            el.classList.remove('d-block');
             input(el.dataset.fieldError).classList.remove('is-invalid');
             input(el.dataset.fieldError).removeAttribute('aria-invalid');
         });
@@ -240,6 +241,7 @@ export async function initializeLocationEditor() {
                 control.setAttribute('aria-invalid', 'true');
                 output.textContent = messages[0];
                 output.classList.remove('d-none');
+                output.classList.add('d-block');
                 invalid ??= control;
             }
             if (!invalid) {

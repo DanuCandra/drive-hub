@@ -54,6 +54,7 @@ export function initializeAuditLog() {
     const text = DataTable.render.text();
     const table = new DataTable('#audit-log-table', {
         serverSide: true,
+        processing: true,
         searchDelay: 350,
         ordering: false,
         layout: templateTableLayout('Cari nama, NIK, atau tindakan'),

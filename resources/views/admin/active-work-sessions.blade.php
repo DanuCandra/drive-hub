@@ -36,8 +36,8 @@
 
     <div class="card">
         <div class="card-header border-bottom">
-            <div class="d-flex flex-wrap justify-content-between align-items-end gap-4">
-                <div>
+            <div class="row g-4 align-items-end justify-content-between">
+                <div class="col-sm-6 col-md-4">
                     <label class="form-label" for="active-session-filter">Status sesi</label>
                     <select class="form-select" id="active-session-filter" data-session-filter>
                         <option value="">Semua sesi aktif</option>
@@ -46,7 +46,7 @@
                         <option value="review">Sesi hari sebelumnya</option>
                     </select>
                 </div>
-                <div class="d-flex flex-wrap gap-3 align-items-center">
+                <div class="col-sm-auto d-flex flex-wrap gap-3 align-items-center">
                     <small class="text-body-secondary" data-session-updated></small>
                     <button class="btn btn-label-secondary" type="button" data-session-refresh>
                         <i class="icon-base ti tabler-refresh icon-xs me-2" aria-hidden="true"></i>Perbarui

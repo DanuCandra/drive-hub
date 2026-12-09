@@ -12,7 +12,7 @@
 
     <div data-passengers-state="loading" class="p-6 placeholder-glow" role="status">@foreach(range(1,5) as $row)<div class="placeholder col-12 mb-4 py-3" aria-hidden="true"></div>@endforeach<span class="visually-hidden">Memuat User…</span></div>
 
-    <div data-passengers-state="error" class="alert alert-danger mx-6 mt-4 d-none" role="alert" hidden><p id="passenger-list-error"></p><button class="btn btn-primary" id="passenger-retry" type="button">Coba lagi</button></div>
+    <div data-passengers-state="error" class="alert alert-danger mx-6 mt-4 d-none" role="alert" hidden><p class="mb-3" id="passenger-list-error"></p><button class="btn btn-sm btn-label-danger" id="passenger-retry" type="button">Coba lagi</button></div>
 
     <div class="card-datatable"><table class="datatables-passengers table" id="passengers-table"><caption class="visually-hidden">Daftar User</caption><thead class="border-top"><tr><th></th><th>User</th><th>Driver default</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
 

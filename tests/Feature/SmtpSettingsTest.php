@@ -38,7 +38,8 @@ class SmtpSettingsTest extends TestCase
     public function test_saving_encrypts_the_password_and_never_includes_it_in_workspace_responses_or_audit(): void
     {
         $this->actingAs(User::factory()->it()->create());
-        $this->get('/admin/it/settings')->assertOk()->assertSee('Server SMTP')->assertSee('Tes koneksi');
+        $this->get('/admin/it/settings')->assertOk()->assertSee('Server SMTP')->assertSee('Tes koneksi')
+            ->assertSee('form-password-toggle', false)->assertSee('data-smtp-password-toggle', false);
         $this->getJson(self::URL)->assertOk()->assertJsonPaths(['data.host' => null, 'data.port' => 587, 'data.has_password' => false]);
 
         $first = $this->putJson(self::URL, $this->input())->assertOk()

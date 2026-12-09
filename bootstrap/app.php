@@ -15,6 +15,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Trusted proxy IPs are configured via config/trustedproxy.php (TRUSTED_PROXIES, default "*").
+        $middleware->trustProxies(
+            headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO
+                | Request::HEADER_X_FORWARDED_PREFIX
+                | Request::HEADER_X_FORWARDED_AWS_ELB,
+        );
         $middleware->redirectGuestsTo(fn (Request $request): string => route('login', $request->is('admin/*', 'driver', 'driver/*', 'user', 'user/*')
             ? ['next' => $request->getRequestUri()]
             : []));

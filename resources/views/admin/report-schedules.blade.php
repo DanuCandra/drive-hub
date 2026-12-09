@@ -7,7 +7,7 @@
         @endforeach
     </div>
     <div data-schedules-error class="alert alert-danger d-none" role="alert" hidden>
-        <p data-schedules-error-message></p><button data-schedules-retry class="btn btn-sm btn-label-danger" type="button">Coba lagi</button>
+        <p class="mb-3" data-schedules-error-message></p><button data-schedules-retry class="btn btn-sm btn-label-danger" type="button">Coba lagi</button>
     </div>
     <div data-schedules-ready class="row g-6 d-none" hidden>
         @foreach (['daily' => ['Harian', 'Data absensi hari sebelumnya'], 'monthly' => ['Bulanan', 'Rekap jam kerja per driver']] as $frequency => [$label, $period])
@@ -15,7 +15,7 @@
                 <section class="card h-100" aria-labelledby="{{ $frequency }}-schedule-title">
                     <div class="card-header border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div>
-                            <h2 class="h5 mb-1" id="{{ $frequency }}-schedule-title">{{ $label }}</h2>
+                            <h2 class="card-title h5 mb-1" id="{{ $frequency }}-schedule-title">{{ $label }}</h2>
                             <p class="text-body-secondary mb-0">{{ $period }}</p>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
@@ -95,19 +95,63 @@
         @endforeach
         <div class="col-12">
             <section class="card" aria-labelledby="report-delivery-title" data-delivery-panel>
-                <div class="card-header border-bottom d-flex align-items-center justify-content-between gap-3">
-                    <h2 class="h5 mb-0" id="report-delivery-title">Riwayat pengiriman</h2>
-                    <button type="button" class="btn btn-sm btn-label-secondary" data-delivery-refresh>
-                        <i class="icon-base ti tabler-refresh icon-16px me-1" aria-hidden="true"></i>Muat ulang
-                    </button>
+                <div class="card-header border-bottom">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <h2 class="card-title h5 mb-0" id="report-delivery-title">Riwayat pengiriman</h2>
+                        <button type="button" class="btn btn-sm btn-label-secondary" data-delivery-refresh>
+                            <i class="icon-base ti tabler-refresh icon-16px me-1" aria-hidden="true"></i>Muat ulang
+                        </button>
+                    </div>
+                    <form class="row g-4 align-items-end pt-4" data-delivery-filters>
+                        <div class="col-sm-6 col-md-4">
+                            <label class="form-label" for="delivery-frequency-filter">Jenis laporan</label>
+                            <select id="delivery-frequency-filter" name="frequency" class="form-select">
+                                <option value="">Semua jenis</option>
+                                <option value="daily">Harian</option>
+                                <option value="monthly">Bulanan</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6 col-md-4">
+                            <label class="form-label" for="delivery-status-filter">Status</label>
+                            <select id="delivery-status-filter" name="status" class="form-select">
+                                <option value="">Semua status</option>
+                                <option value="sent">Terkirim</option>
+                                <option value="failed">Gagal</option>
+                                <option value="sending">Mengirim</option>
+                                <option value="pending">Dalam antrean</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 col-lg-auto">
+                            <button type="reset" class="btn btn-label-secondary w-100">Reset filter</button>
+                        </div>
+                    </form>
                 </div>
-                <div class="card-body placeholder-glow" data-delivery-loading role="status">
+                <div class="p-6 placeholder-glow" data-delivery-loading role="status">
+                    @foreach (range(1, 4) as $row)
+                        <div class="placeholder col-12 mb-4 py-3" aria-hidden="true"></div>
+                    @endforeach
                     <span class="visually-hidden">Memuat riwayat pengiriman…</span>
-                    <span class="placeholder col-4"></span>
                 </div>
-                <p class="card-body text-body-secondary mb-0 d-none" data-delivery-empty hidden>Belum ada pengiriman.</p>
-                <p class="card-body text-danger mb-0 d-none" data-delivery-error role="alert" hidden></p>
-                <ul class="list-group list-group-flush d-none" data-delivery-list hidden></ul>
+                <div class="alert alert-danger mx-6 mt-4 d-none" data-delivery-error role="alert" hidden>
+                    <p class="mb-3" data-delivery-error-message></p>
+                    <button type="button" class="btn btn-sm btn-label-danger" data-delivery-retry>Coba lagi</button>
+                </div>
+                <div class="card-datatable d-none" data-delivery-table hidden>
+                    <table id="report-deliveries-table" class="table align-middle">
+                        <caption class="visually-hidden">Riwayat pengiriman email laporan</caption>
+                        <thead class="border-top">
+                            <tr>
+                                <th aria-label="Rincian baris"></th>
+                                <th>Waktu (WIB)</th>
+                                <th>Laporan</th>
+                                <th>Penerima</th>
+                                <th>Percobaan</th>
+                                <th>Status</th>
+                                <th>Keterangan</th>
+                            </tr>
+                        </thead>
+                    </table>
+                </div>
             </section>
         </div>
     </div>
@@ -130,19 +174,6 @@
             </form>
         </div>
     </div>
-    <template data-delivery-template>
-        <li class="list-group-item d-flex flex-wrap align-items-start justify-content-between gap-3 px-6 py-4">
-            <div>
-                <h3 class="small fw-medium mb-1" data-delivery-name></h3>
-                <div class="small text-body-secondary text-break" data-delivery-meta></div>
-                <div class="small text-danger mt-1" data-delivery-message hidden></div>
-            </div>
-            <div class="text-end">
-                <span class="badge" data-delivery-status></span>
-                <time class="d-block small text-body-secondary mt-1" data-delivery-time></time>
-            </div>
-        </li>
-    </template>
     <datalist id="report-recipient-options"></datalist>
     <template data-recipient-template>
         <div data-recipient-row>

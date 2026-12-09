@@ -6,13 +6,11 @@ import UiMobilePasswordField from './UiMobilePasswordField.vue';
 import UiMobileSheet from './UiMobileSheet.vue';
 import { apiErrors, apiMessage } from '@/services/http';
 import { useAuthStore } from '@/stores/auth';
-import { useUiMobileStore } from '@/stores/ui-mobile';
 import type { UiMobileRole } from '@/lib/ui-mobile-storage';
 
 const props = defineProps<{ role: UiMobileRole; live?: boolean }>();
 const open = defineModel<boolean>('open', { default: false });
 const auth = props.live ? useAuthStore() : null;
-const preview = props.live ? null : useUiMobileStore();
 const fields = ['current', 'next', 'confirmation'] as const;
 const passwords = reactive({ current: '', next: '', confirmation: '' });
 const errors = reactive({ current: '', next: '', confirmation: '' });
@@ -42,6 +40,7 @@ async function focusInvalid(form: HTMLFormElement): Promise<void> {
 async function submit(event: SubmitEvent): Promise<void> {
     if (!open.value || saving.value) return;
     const form = event.currentTarget as HTMLFormElement;
+    const preview = auth ? null : (await import('@/stores/ui-mobile')).useUiMobileStore();
     errors.current = !passwords.current
         ? 'Isi kata sandi saat ini.'
         : preview && !preview.acceptsPassword(props.role, passwords.current)

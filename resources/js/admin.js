@@ -285,6 +285,13 @@ async function initializeWorkspace() {
             )?.hide();
         });
     });
+    if (
+        document.querySelector(
+            '.dt-route-vehicles, .datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance, #admin-attendance-report, #admin-attendance-report-monthly-detail, #security-history, #active-work-sessions, #admin-audit-log, #admin-report-schedules',
+        )
+    ) {
+        await loadScript(dataTablesUrl);
+    }
     if (document.getElementById('admin-summary')) {
         const { initializeOverview } = await import('./admin-overview.js');
         await initializeOverview(() => window.ApexCharts || loadScript(apexChartsUrl));
@@ -300,13 +307,6 @@ async function initializeWorkspace() {
     if (document.getElementById('admin-smtp-settings')) {
         const { initializeSmtpSettings } = await import('./admin-smtp-settings.js');
         await initializeSmtpSettings();
-    }
-    if (
-        document.querySelector(
-            '.datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance, #admin-attendance-report, #admin-attendance-report-monthly-detail, #security-history, #active-work-sessions, #admin-audit-log, #admin-report-schedules',
-        )
-    ) {
-        await loadScript(dataTablesUrl);
     }
     if (document.getElementById('admin-report-schedules')) {
         const { initializeReportSchedules } = await import('./admin-report-schedules.js');

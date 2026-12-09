@@ -8,9 +8,6 @@ export default defineConfig({
     plugins: [
         laravel({
             input: ['resources/js/app.ts', 'resources/js/admin.js', 'resources/js/ui-mobile.ts'],
-            assets: [
-                'resources/views/template/full-version/assets/img/illustrations/card-website-analytics-*.png',
-            ],
             refresh: true,
         }),
         vue({ template: { transformAssetUrls: { base: null, includeAbsolute: false } } }),

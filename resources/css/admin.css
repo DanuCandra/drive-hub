@@ -80,8 +80,12 @@
     --bs-primary-rgb: 139, 169, 205;
     --bs-primary-contrast: #183153;
     --bs-primary-bg-subtle: #32445e;
+    --bs-primary-text-emphasis: #b4cbe3;
+    --bs-primary-border-subtle: #3d5270;
     --bs-link-color: #8ba9cd;
+    --bs-link-color-rgb: 139, 169, 205;
     --bs-link-hover-color: #e47d6e;
+    --bs-link-hover-color-rgb: 228, 125, 110;
 }
 
 .ast-brand-mark {

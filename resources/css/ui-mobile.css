@@ -138,6 +138,12 @@
     position: relative;
     outline: none;
 }
+.ui-mobile-content:focus,
+.ui-mobile-content:focus-visible,
+.ui-mobile [tabindex='-1']:focus,
+.ui-mobile [tabindex='-1']:focus-visible {
+    outline: none;
+}
 .ui-mobile--with-nav .ui-mobile-content {
     padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
 }

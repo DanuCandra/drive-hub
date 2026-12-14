@@ -23,7 +23,7 @@ class AuthSessionController extends Controller
     public function store(LoginRequest $request): JsonResponse
     {
         $credentials = $request->safe()->only(['nik', 'password']);
-        if (! Auth::guard('web')->attempt([...$credentials, 'is_active' => true, 'role' => User::ROLES])) {
+        if (! Auth::guard('web')->attempt([...$credentials, 'is_active' => true, 'role' => User::ROLES], true)) {
             $attemptedNik = trim((string) $credentials['nik']);
             $candidate = User::query()->where('nik', $attemptedNik)->first(['id', 'nik', 'name', 'role', 'is_active']);
             $failureReason = match (true) {

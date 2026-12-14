@@ -71,6 +71,23 @@
     color: var(--bs-primary-contrast, #fff);
 }
 
+#admin-attendance-detail [data-attendance-map-panel]:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+}
+
+#admin-attendance-detail [data-attendance-map-panel] .card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+}
+
+#admin-attendance-detail [data-attendance-map]:not([hidden]) {
+    flex: 1 1 auto;
+    min-height: 400px;
+    height: auto;
+}
+
 .admin-map-mode-btn:focus-visible {
     outline: 2px solid var(--bs-primary);
     outline-offset: 1px;

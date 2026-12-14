@@ -43,9 +43,9 @@
                 </div>
             @endcan
         </div>
-        <div class="row g-6 align-items-start">
+        <div class="row g-6 align-items-stretch">
             <div class="col-12 col-xl-5">
-                <section class="card" aria-labelledby="attendance-timeline-title">
+                <section class="card h-100" aria-labelledby="attendance-timeline-title">
                     <div class="card-header"><h2 id="attendance-timeline-title" class="card-title h5 mb-0">Riwayat aktivitas</h2></div>
                     <div class="card-body pt-0">
                         <p class="text-body-secondary mb-0" data-timeline-empty>Belum ada aktivitas yang tercatat.</p>
@@ -54,7 +54,7 @@
                 </section>
             </div>
             <div class="col-12 col-xl-7">
-                <x-admin.attendance-map heading-id="attendance-map-title" title="Peta absensi" />
+                <x-admin.attendance-map heading-id="attendance-map-title" title="Peta absensi" class="h-100" />
             </div>
         </div>
     </div>

@@ -21,6 +21,7 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
     const markers = new Map();
     let map;
     let baseMaps;
+    let resizeObserver;
     let loadingMap = false;
     let disposed = false;
 
@@ -124,8 +125,15 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
                 visible(button, markers.has(button.dataset.mapPoint));
             });
             visible(zoomHint, true);
+            if (typeof ResizeObserver !== 'undefined') {
+                resizeObserver = new ResizeObserver(() => map?.invalidateSize());
+                resizeObserver.observe(container);
+            }
+            requestAnimationFrame(() => map?.invalidateSize());
         } catch {
-            baseMaps?.destroy();
+            resizeObserver?.disconnect();
+        resizeObserver = undefined;
+        baseMaps?.destroy();
         baseMaps = undefined;
         map?.remove();
             map = undefined;
@@ -149,6 +157,8 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
         disposed = true;
         root.removeEventListener('click', openPoint);
         retry.removeEventListener('click', load);
+        resizeObserver?.disconnect();
+        resizeObserver = undefined;
         baseMaps?.destroy();
         baseMaps = undefined;
         map?.remove();

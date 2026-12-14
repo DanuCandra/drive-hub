@@ -218,4 +218,115 @@ class AuthenticationTest extends TestCase
         $this->withSession(['_token' => 'valid-token'])->withHeader('X-CSRF-TOKEN', 'valid-token')
             ->postJson('/api/v1/auth/login', ['nik' => $user->nik, 'password' => 'password'])->assertOk();
     }
+
+    public function test_login_issues_persistent_httponly_remember_cookie_and_restores_session_for_all_roles(): void
+    {
+        $recallerName = Auth::guard('web')->getRecallerName();
+
+        foreach (User::ROLES as $role) {
+            $user = User::factory()->create(['role' => $role, 'is_active' => true]);
+            $this->unencryptedCookies = [];
+            $this->flushSession();
+            Auth::forgetGuards();
+
+            $login = $this->postJson('/api/v1/auth/login', ['nik' => $user->nik, 'password' => 'password'])->assertOk();
+            $cookie = collect($login->headers->getCookies())->first(fn ($item): bool => $item->getName() === $recallerName);
+
+            $this->assertNotNull($cookie, "Recaller cookie missing for role {$role}");
+            $this->assertTrue($cookie->isHttpOnly());
+            $this->assertGreaterThan(now()->addDays(300)->getTimestamp(), $cookie->getExpiresTime());
+            $this->assertNotEmpty($user->fresh()->remember_token);
+
+            $rawCookie = $cookie->getValue();
+            $this->flushSession();
+            Auth::forgetGuards();
+
+            $restored = $this->withCredentials()
+                ->withUnencryptedCookie($recallerName, (string) $rawCookie)
+                ->getJson('/api/v1/auth/me')
+                ->assertOk()
+                ->assertJsonPath('data.id', (string) $user->id)
+                ->assertJsonPath('data.role', $role);
+
+            $refreshedCookie = collect($restored->headers->getCookies())->first(fn ($item): bool => $item->getName() === $recallerName);
+            $this->assertNotNull($refreshedCookie);
+            $this->assertGreaterThan(now()->addDays(300)->getTimestamp(), $refreshedCookie->getExpiresTime());
+        }
+    }
+
+    public function test_logout_revokes_persistent_remember_cookie_for_mobile_and_admin(): void
+    {
+        $recallerName = Auth::guard('web')->getRecallerName();
+
+        $driver = User::factory()->driver()->create();
+        $login = $this->postJson('/api/v1/auth/login', ['nik' => $driver->nik, 'password' => 'password'])->assertOk();
+        $driverCookie = collect($login->headers->getCookies())->first(fn ($item): bool => $item->getName() === $recallerName);
+        $this->assertNotNull($driverCookie);
+        $oldDriverToken = $driver->fresh()->remember_token;
+
+        $this->postJson('/api/v1/auth/logout')->assertNoContent();
+        $this->assertNotSame($oldDriverToken, $driver->fresh()->remember_token);
+
+        $this->flushSession();
+        Auth::forgetGuards();
+        $this->withCredentials()
+            ->withUnencryptedCookie($recallerName, (string) $driverCookie->getValue())
+            ->getJson('/api/v1/auth/me')
+            ->assertUnauthorized();
+
+        $this->unencryptedCookies = [];
+        $admin = User::factory()->it()->create();
+        $adminLogin = $this->postJson('/api/v1/auth/login', ['nik' => $admin->nik, 'password' => 'password'])->assertOk();
+        $adminCookie = collect($adminLogin->headers->getCookies())->first(fn ($item): bool => $item->getName() === $recallerName);
+        $this->assertNotNull($adminCookie);
+
+        $this->post('/admin/logout')->assertRedirect(route('login'));
+        $this->flushSession();
+        Auth::forgetGuards();
+        $this->withCredentials()
+            ->withUnencryptedCookie($recallerName, (string) $adminCookie->getValue())
+            ->getJson('/api/v1/auth/me')
+            ->assertUnauthorized();
+    }
+
+    public function test_password_change_and_deactivation_revoke_old_remember_cookies_safely(): void
+    {
+        $recallerName = Auth::guard('web')->getRecallerName();
+        $user = User::factory()->driver()->create();
+
+        $login = $this->postJson('/api/v1/auth/login', ['nik' => $user->nik, 'password' => 'password'])->assertOk();
+        $oldCookie = collect($login->headers->getCookies())->first(fn ($item): bool => $item->getName() === $recallerName);
+        $this->assertNotNull($oldCookie);
+
+        $passwordChange = $this->patchJson('/api/v1/auth/password', [
+            'current_password' => 'password',
+            'password' => 'new-persistent-password-2026',
+            'password_confirmation' => 'new-persistent-password-2026',
+        ])->assertNoContent();
+        $newCookie = collect($passwordChange->headers->getCookies())->first(fn ($item): bool => $item->getName() === $recallerName);
+        $this->assertNotNull($newCookie);
+
+        $this->flushSession();
+        Auth::forgetGuards();
+        $this->withCredentials()
+            ->withUnencryptedCookie($recallerName, (string) $oldCookie->getValue())
+            ->getJson('/api/v1/auth/me')
+            ->assertUnauthorized();
+
+        $this->flushSession();
+        Auth::forgetGuards();
+        $this->withCredentials()
+            ->withUnencryptedCookie($recallerName, (string) $newCookie->getValue())
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.id', (string) $user->id);
+
+        $user->forceFill(['is_active' => false])->save();
+        $this->flushSession();
+        Auth::forgetGuards();
+        $this->withCredentials()
+            ->withUnencryptedCookie($recallerName, (string) $newCookie->getValue())
+            ->getJson('/api/v1/auth/me')
+            ->assertUnauthorized();
+    }
 }

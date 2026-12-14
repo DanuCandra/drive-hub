@@ -25,8 +25,15 @@ class EnsureActiveAccount
                 : redirect()->route('login');
         }
 
+        $viaRemember = Auth::guard('web')->viaRemember();
         $request->session()->put('drivehub.auth_role', $actor->role);
 
-        return $next($request);
+        $response = $next($request);
+
+        if ($viaRemember && Auth::guard('web')->check()) {
+            Auth::guard('web')->login($actor, true);
+        }
+
+        return $response;
     }
 }

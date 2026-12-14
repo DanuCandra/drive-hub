@@ -98,6 +98,9 @@ class AdminAccountController extends Controller
                     $values['password'] = Hash::make($request->validated('password'));
                     $values['remember_token'] = null;
                 }
+                if (! $values['is_active'] || ($id && $account->role !== $values['role'])) {
+                    $values['remember_token'] = null;
+                }
                 $account->forceFill($values)->save();
                 $this->audit($request, $account, $id ? 'updated' : 'created', $before, [
                     ...$account->only(['nik', 'name', 'role', 'is_active']),

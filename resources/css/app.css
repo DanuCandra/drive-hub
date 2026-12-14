@@ -74,11 +74,16 @@ button:not(:disabled),
 a {
     cursor: pointer;
 }
-:focus-visible {
+:is(a, button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 3px;
 }
-#main-content:focus {
+#main-content:focus,
+#main-content:focus-visible,
+#ui-mobile-content:focus,
+#ui-mobile-content:focus-visible,
+[tabindex='-1']:focus,
+[tabindex='-1']:focus-visible {
     outline: none;
 }
 dd {

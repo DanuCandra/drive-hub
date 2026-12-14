@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\AuditRecorder;
 use App\Geofence;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ClockInRequest;
@@ -10,7 +11,6 @@ use App\Models\User;
 use App\Models\WorkSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +62,7 @@ class ClockInController extends Controller
         $receivedAt = CarbonImmutable::now('UTC');
         $key = strtolower($request->validated('idempotency_key'));
         try {
-            [$session, $replayed] = DB::transaction(function () use ($request, $geofence, $fix, $receivedAt, $key): array {
+            $outcome = DB::transaction(function () use ($request, $geofence, $fix, $receivedAt, $key): array {
                 $actor = User::lockForUpdate()->findOrFail($request->user()->id);
                 abort_unless($actor->role === 'driver' && $actor->is_active, 403, 'Akses tidak diizinkan.');
 
@@ -75,7 +75,7 @@ class ClockInController extends Controller
                         409, 'Permintaan Clock In berbeda. Periksa status absensi kembali.',
                     );
 
-                    return [WorkSession::findOrFail($previous->work_session_id), true];
+                    return ['rejected' => false, 'session' => WorkSession::findOrFail($previous->work_session_id), 'replayed' => true];
                 }
 
                 $driver = $actor->driver()->lockForUpdate()->first();
@@ -92,18 +92,21 @@ class ClockInController extends Controller
                         default => 'Lokasi absensi belum diatur.',
                     };
 
-                    throw new HttpResponseException(response()->json([
+                    return [
+                        'rejected' => true,
+                        'actor' => $actor,
+                        'result' => $result,
                         'message' => $message,
-                        'errors' => ['location' => [$message]],
-                        'data' => ['nearest_location_name' => $result['status'] === 'outside' ? $result['location']['name'] : null],
-                    ], 422)->header('Cache-Control', 'no-store, private'));
+                    ];
                 }
 
                 $timestamp = $receivedAt->format('Y-m-d H:i:s.u');
+                $serviceDate = $receivedAt->setTimezone('Asia/Jakarta')->toDateString();
                 $session = $driver->workSessions()->create([
-                    'service_date' => $receivedAt->setTimezone('Asia/Jakarta')->toDateString(),
+                    'service_date' => $serviceDate,
                     'recognized_start_at' => $receivedAt,
                 ]);
+                $evidence = $fix->evidence($result['location']);
                 DB::table('attendance_events')->insert([
                     'work_session_id' => $session->id,
                     'recorded_by_user_id' => $actor->id,
@@ -113,15 +116,63 @@ class ClockInController extends Controller
                     'received_at' => $timestamp,
                     'idempotency_key' => $key,
                     'created_at' => $timestamp,
-                ] + $fix->evidence($result['location']));
+                ] + $evidence);
 
-                return [$session, false];
+                AuditRecorder::record(
+                    action: 'attendance.clock_in',
+                    request: $request,
+                    actor: $actor,
+                    actorRole: 'driver',
+                    subjectType: WorkSession::class,
+                    subjectId: $session->id,
+                    afterValues: [
+                        'driver_name' => $actor->name,
+                        'driver_nik' => $actor->nik,
+                        'service_date' => $serviceDate,
+                        'location_name' => $evidence['location_name'],
+                        'location_type' => $evidence['location_type'],
+                        'distance_meters' => round((float) $evidence['distance_meters'], 1),
+                        'accuracy_meters' => round((float) $evidence['accuracy_meters'], 1),
+                    ],
+                    occurredAt: $receivedAt,
+                );
+
+                return ['rejected' => false, 'session' => $session, 'replayed' => false];
             }, 3);
         } catch (UniqueConstraintViolationException) {
             abort(409, 'Status Clock In sudah berubah. Periksa kembali.');
         }
 
-        return $this->response($this->session($session), $replayed ? 200 : 201);
+        if ($outcome['rejected']) {
+            $result = $outcome['result'];
+            $nearest = $result['location'] ?? null;
+
+            AuditRecorder::record(
+                action: 'attendance.clock_in_rejected',
+                request: $request,
+                actor: $outcome['actor'],
+                actorRole: 'driver',
+                afterValues: [
+                    'driver_name' => $outcome['actor']->name,
+                    'driver_nik' => $outcome['actor']->nik,
+                    'rejection_reason' => $outcome['message'],
+                    'nearest_location_name' => is_array($nearest) ? ($nearest['name'] ?? null) : null,
+                    'distance_meters' => is_array($nearest) && isset($nearest['distance_meters'])
+                        ? round((float) $nearest['distance_meters'], 1)
+                        : null,
+                    'accuracy_meters' => round($fix->accuracy, 1),
+                ],
+                occurredAt: $receivedAt,
+            );
+
+            return response()->json([
+                'message' => $outcome['message'],
+                'errors' => ['location' => [$outcome['message']]],
+                'data' => ['nearest_location_name' => $result['status'] === 'outside' ? $result['location']['name'] : null],
+            ], 422)->header('Cache-Control', 'no-store, private');
+        }
+
+        return $this->response($this->session($outcome['session']), $outcome['replayed'] ? 200 : 201);
     }
 
     /** @return array{id: string, clock_in_at: string, location_name: ?string, active: bool} */

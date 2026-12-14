@@ -4,6 +4,7 @@ export const SEARCH_GROUP_LABELS = {
     master: 'Master Data',
     report: 'Laporan',
     system: 'Sistem',
+    audit: 'Audit Log',
     configuration: 'Pengaturan',
     personal: 'Akun',
 };
@@ -195,8 +196,10 @@ export function initializeTemplateSearch() {
                             getItems({ query }) {
                                 const items = data.navigation[section];
                                 if (!query) return items;
+                                const term = query.toLowerCase();
+                                if (section.toLowerCase().includes(term)) return items;
                                 return items.filter((item) =>
-                                    item.name.toLowerCase().includes(query.toLowerCase()),
+                                    item.name.toLowerCase().includes(term),
                                 );
                             },
                             getItemUrl({ item }) {

@@ -287,7 +287,7 @@ async function initializeWorkspace() {
     });
     if (
         document.querySelector(
-            '.dt-route-vehicles, .datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance, #admin-attendance-report, #admin-attendance-report-monthly-detail, #security-history, #active-work-sessions, #admin-audit-log, #admin-report-schedules',
+            '.dt-route-vehicles, .datatables-users, .datatables-vehicles, .datatables-drivers, .datatables-locations, .datatables-passengers, .datatables-attendance, #admin-attendance-report, #admin-attendance-report-monthly-detail, #security-history, #active-work-sessions, #admin-audit-log, #admin-audit-emails, #admin-report-schedules',
         )
     ) {
         await loadScript(dataTablesUrl);
@@ -323,6 +323,10 @@ async function initializeWorkspace() {
     if (document.getElementById('admin-audit-log')) {
         const { initializeAuditLog } = await import('./admin-audit-log.js');
         initializeAuditLog();
+    }
+    if (document.getElementById('admin-audit-emails')) {
+        const { initializeAuditEmails } = await import('./admin-audit-emails.js');
+        initializeAuditEmails();
     }
     if (document.getElementById('admin-vehicles')) {
         const { initializeVehicles } = await import('./admin-vehicles.js');

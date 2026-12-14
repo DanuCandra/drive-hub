@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\AuditRecorder;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\SaveSmtpSettingsRequest;
-use App\Models\AuditLog;
 use App\SmtpConnection;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
@@ -40,12 +40,14 @@ class SmtpSettingsController extends Controller
             ]);
             abort_unless($updated === 1, 409, 'Pengaturan SMTP telah berubah. Muat ulang sebelum menyimpan.');
             $saved = $this->settings();
-            AuditLog::create([
-                'actor_user_id' => $request->user()->id, 'actor_role' => 'it', 'action' => 'smtp_settings.updated',
-                'subject_type' => 'smtp_settings', 'subject_id' => null,
-                'before_values' => $this->auditSettings($settings), 'after_values' => $this->auditSettings($saved),
-                'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(), 'occurred_at' => now('UTC'),
-            ]);
+            AuditRecorder::record(
+                action: 'smtp_settings.updated',
+                request: $request,
+                actor: $request->user(),
+                subjectType: 'smtp_settings',
+                beforeValues: $this->auditSettings($settings),
+                afterValues: $this->auditSettings($saved),
+            );
 
             return $saved;
         }, 3);
@@ -65,6 +67,20 @@ class SmtpSettingsController extends Controller
         }
         $username = $input['username'] ?? null;
         $failure = $connection->check($input['host'], (int) $input['port'], $input['encryption'], $username, $password);
+        AuditRecorder::record(
+            action: 'smtp_settings.tested',
+            request: $request,
+            actor: $request->user(),
+            subjectType: 'smtp_settings',
+            afterValues: array_filter([
+                'host' => $input['host'],
+                'port' => (int) $input['port'],
+                'encryption' => $input['encryption'],
+                'from_address' => $input['from_address'] ?? null,
+                'status' => $failure === null ? 'Berhasil' : 'Gagal',
+                'error_message' => $failure,
+            ], static fn (mixed $value): bool => $value !== null),
+        );
         if ($failure !== null) {
             return response()->json(['message' => $failure], 422)->header('Cache-Control', 'no-store, private');
         }

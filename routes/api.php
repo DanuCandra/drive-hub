@@ -100,6 +100,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         ->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->name('admin.overview');
     Route::prefix('admin/audit')->name('admin.audit.')->middleware(['web', 'auth:web', 'account.active', 'auth.session', 'role:ga,it'])->group(function (): void {
         Route::get('/', [AdminAuditLogController::class, 'index'])->name('index');
+        Route::get('emails', [AdminAuditLogController::class, 'emails'])->name('emails');
         Route::get('{audit}', [AdminAuditLogController::class, 'show'])->whereNumber('audit')->name('show');
     });
     Route::get('admin/reports/attendance/{period}', AdminAttendanceReportController::class)

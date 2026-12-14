@@ -71,7 +71,16 @@ class SmtpSettingsTest extends TestCase
         $this->postJson(self::URL.'/test', $this->input(['revision' => 2, 'host' => 'next.example.test', 'port' => 465, 'encryption' => 'tls', 'password' => 'test-other']))
             ->assertUnprocessable()->assertJsonPath('message', 'Koneksi SMTP gagal.');
         $this->assertDatabaseHas('smtp_settings', ['host' => 'smtp.example.test', 'revision' => 2]);
-        $this->assertDatabaseCount('audit_logs', 1);
+        $this->assertDatabaseCount('audit_logs', 3);
+        $this->assertSame(2, DB::table('audit_logs')->where('action', 'smtp_settings.tested')->count());
+        $testAudits = DB::table('audit_logs')->where('action', 'smtp_settings.tested')->orderBy('id')->pluck('after_values');
+        $this->assertStringContainsString('"status":"Berhasil"', (string) $testAudits[0]);
+        $this->assertStringContainsString('"status":"Gagal"', (string) $testAudits[1]);
+        $this->assertStringContainsString('Koneksi SMTP gagal.', (string) $testAudits[1]);
+        foreach (DB::table('audit_logs')->pluck('after_values') as $payload) {
+            $this->assertStringNotContainsString('secret-test', (string) $payload);
+            $this->assertStringNotContainsString('test-other', (string) $payload);
+        }
     }
 
     public function test_invalid_host_and_unencrypted_credentials_are_rejected_before_connecting(): void

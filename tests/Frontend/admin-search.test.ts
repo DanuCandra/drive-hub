@@ -9,6 +9,7 @@ test('every admin navigation group resolves to an Indonesian search heading', ()
         ['master', 'Master Data'],
         ['report', 'Laporan'],
         ['system', 'Sistem'],
+        ['audit', 'Audit Log'],
         ['configuration', 'Pengaturan'],
         ['personal', 'Akun'],
     ]) {

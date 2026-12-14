@@ -7,7 +7,7 @@
         <meta name="theme-color" content="#183153">
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <meta name="robots" content="noindex, nofollow">
-        <title>{{ $page['label'] }} · DriveHub</title>
+        <title>{{ $page['group'] === 'audit' ? 'Audit Log · '.$page['label'] : $page['label'] }} · DriveHub</title>
         <link rel="icon" href="{{ asset('favicon.svg') }}?v=ast-original-logo-large" type="image/svg+xml">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,12 +31,16 @@
                     </div>
                     <div class="menu-inner-shadow"></div>
                     <ul class="menu-inner py-1">
-                        @foreach (['workspace' => null, 'operational' => 'Operasional', 'master' => 'Master Data', 'report' => null, 'system' => 'Sistem', 'configuration' => 'Pengaturan', 'personal' => null] as $group => $label)
+                        @foreach (['workspace' => null, 'operational' => 'Operasional', 'master' => 'Master Data', 'report' => null, 'system' => 'Sistem', 'audit' => 'Audit Log', 'configuration' => 'Pengaturan', 'personal' => null] as $group => $label)
                             @php($items = $navigation->where('group', $group))
                             @if ($items->isNotEmpty())
-                                @if (in_array($group, ['master', 'configuration'], true))
+                                @if ($group === 'audit' && $navigation->where('group', 'system')->isEmpty())
+                                    <li class="menu-header small"><span class="menu-header-text">Sistem</span></li>
+                                @endif
+                                @if (in_array($group, ['master', 'audit', 'configuration'], true))
+                                    @php($dropdownIcon = match ($group) { 'master' => 'tabler-database', 'audit' => 'tabler-list-details', default => 'tabler-settings' })
                                     <li class="menu-item @if ($page['group'] === $group) active open @endif">
-                                        <a href="#" class="menu-link menu-toggle" aria-expanded="{{ $page['group'] === $group ? 'true' : 'false' }}"><i class="menu-icon icon-base ti {{ $group === 'master' ? 'tabler-database' : 'tabler-settings' }}" aria-hidden="true"></i><div>{{ $label }}</div></a>
+                                        <a href="#" class="menu-link menu-toggle" aria-expanded="{{ $page['group'] === $group ? 'true' : 'false' }}"><i class="menu-icon icon-base ti {{ $dropdownIcon }}" aria-hidden="true"></i><div>{{ $label }}</div></a>
                                         <ul class="menu-sub">
                                             @foreach ($items as $key => $item)
                                                 <li class="menu-item @if (! $item['enabled']) disabled @elseif ($section === $key) active @endif">
@@ -97,7 +101,7 @@
                         <main id="main-content" class="container-xxl flex-grow-1 container-p-y" tabindex="-1">
                             <div id="admin-load-error" class="alert alert-danger" role="alert" hidden>Komponen gagal dimuat. <a href="{{ url()->current() }}" class="alert-link">Muat ulang</a></div>
                             @if ($section !== 'overview')
-                            <nav aria-label="Breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="{{ route('admin.workspace', ['role' => $role]) }}">Dashboard {{ $profile['role'] }}</a></li><li class="breadcrumb-item active" aria-current="page">{{ $page['label'] }}</li></ol></nav>
+                            <nav aria-label="Breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="{{ route('admin.workspace', ['role' => $role]) }}">Dashboard {{ $profile['role'] }}</a></li>@if ($page['group'] === 'audit')<li class="breadcrumb-item"><a href="{{ route('admin.workspace', ['role' => $role, 'section' => 'audit']) }}">Audit Log</a></li>@endif<li class="breadcrumb-item active" aria-current="page">{{ $page['label'] }}</li></ol></nav>
                             <div class="d-flex align-items-center justify-content-between flex-wrap gap-4 mb-6"><h1 class="h4 mb-0">{{ $page['label'] }}</h1>@isset($actions)<div>{{ $actions }}</div>@endisset</div>
                             @else
                             <div class="d-flex align-items-center justify-content-between flex-wrap gap-4 mb-6"><h1 class="h4 mb-0">{{ $page['label'] }}</h1><span class="text-body-secondary">{{ $date }}</span></div>

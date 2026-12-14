@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\AttendanceCorrection;
+use App\AuditRecorder;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreAttendanceCorrectionRequest;
 use App\Http\Resources\Api\V1\AdminAttendanceCorrectionResource;
 use App\Models\AttendanceRevision;
-use App\Models\AuditLog;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -50,13 +50,30 @@ class AdminAttendanceCorrectionController extends Controller
                 'recognized_start_at' => $start->format('Y-m-d H:i:s.u'), 'recognized_end_at' => $end?->format('Y-m-d H:i:s.u'),
                 'recognized_duration_minutes' => $minutes, 'lock_version' => (int) $session->lock_version + 1, 'updated_at' => $now->format('Y-m-d H:i:s.u'),
             ]);
-            AuditLog::create([
-                'actor_user_id' => $actor->id, 'actor_role' => $actor->role, 'action' => 'attendance.corrected',
-                'subject_type' => 'attendance_revision', 'subject_id' => $revision->id,
-                'before_values' => ['work_session_id' => (string) $session->id, 'recognized' => $before],
-                'after_values' => ['work_session_id' => (string) $session->id, 'revision_number' => $number + 1, 'recognized' => $after, 'reason' => $revision->reason],
-                'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(), 'occurred_at' => $now,
-            ]);
+            $driver = DB::table('drivers as d')
+                ->join('users as u', 'u.id', '=', 'd.user_id')
+                ->where('d.id', $session->driver_id)
+                ->first(['u.name', 'u.nik']);
+
+            AuditRecorder::record(
+                action: 'attendance.corrected',
+                request: $request,
+                actor: $actor,
+                actorRole: $actor->role,
+                subjectType: 'attendance_revision',
+                subjectId: $revision->id,
+                beforeValues: ['work_session_id' => (string) $session->id, 'recognized' => $before],
+                afterValues: [
+                    'work_session_id' => (string) $session->id,
+                    'driver_name' => $driver?->name,
+                    'driver_nik' => $driver?->nik,
+                    'service_date' => substr((string) $session->service_date, 0, 10),
+                    'revision_number' => $number + 1,
+                    'recognized' => $after,
+                    'reason' => $revision->reason,
+                ],
+                occurredAt: $now,
+            );
 
             return ['changed' => true, 'revision_number' => $number + 1, 'recognized' => $after];
         }, 3);

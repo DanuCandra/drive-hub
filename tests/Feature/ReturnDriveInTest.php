@@ -258,6 +258,8 @@ class ReturnDriveInTest extends TestCase
         $this->patchJson(self::ENDPOINT, $invalid)->assertConflict();
         $this->assertDatabaseHas('return_assignments', ['id' => $current, 'superseded_at' => null]);
         $this->assertDatabaseCount('return_assignments', 1);
-        $this->assertDatabaseCount('audit_logs', 0);
+        $this->assertDatabaseCount('audit_logs', 1);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'attendance.return_selected']);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'attendance.return_reassigned']);
     }
 }

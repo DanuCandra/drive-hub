@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\AttendanceReport;
+use App\AuditRecorder;
 use App\Mail\AttendanceReportMail;
 use App\Models\Driver;
 use App\Models\Location;
@@ -46,7 +47,12 @@ class AdminWorkspaceController extends Controller
             'reports' => ['label' => 'Laporan Harian', 'icon' => 'chart', 'group' => 'report', 'ability' => 'reports.view', 'enabled' => true],
             'reports-monthly' => ['label' => 'Rekap Bulanan', 'icon' => 'calendar', 'group' => 'report', 'ability' => 'reports.monthly.view', 'enabled' => true],
             'access' => ['label' => 'Role & Hak Akses', 'icon' => 'shield', 'group' => 'system', 'it_only' => true, 'enabled' => true],
-            'audit' => ['label' => 'Audit Log', 'icon' => 'activity', 'group' => 'system', 'ability' => 'audit.view', 'enabled' => true],
+            'audit' => ['label' => 'Semua Aktivitas', 'icon' => 'activity', 'group' => 'audit', 'ability' => 'audit.view', 'audit_group' => null, 'enabled' => true],
+            'audit-access' => ['label' => 'Riwayat Akses Akun', 'icon' => 'key', 'group' => 'audit', 'ability' => 'audit.view', 'audit_group' => 'access', 'enabled' => true],
+            'audit-attendance' => ['label' => 'Riwayat Absensi', 'icon' => 'clock', 'group' => 'audit', 'ability' => 'audit.view', 'audit_group' => 'attendance', 'enabled' => true],
+            'audit-master' => ['label' => 'Riwayat Data Master', 'icon' => 'database', 'group' => 'audit', 'ability' => 'audit.view', 'audit_group' => 'master', 'enabled' => true],
+            'audit-reports' => ['label' => 'Riwayat Laporan & Ekspor', 'icon' => 'file-export', 'group' => 'audit', 'ability' => 'audit.view', 'audit_group' => 'reports', 'enabled' => true],
+            'audit-emails' => ['label' => 'Riwayat Email', 'icon' => 'mail', 'group' => 'audit', 'ability' => 'audit.view', 'enabled' => true],
             'settings' => ['label' => 'Server SMTP', 'icon' => 'settings', 'group' => 'configuration', 'it_only' => true, 'enabled' => true],
             'report-schedules' => ['label' => 'Jadwal Email Laporan', 'icon' => 'calendar', 'group' => 'configuration', 'ability' => 'settings.view', 'enabled' => true],
             'account' => ['label' => 'Akun Saya', 'icon' => 'user', 'group' => 'personal', 'enabled' => true],
@@ -151,6 +157,19 @@ class AdminWorkspaceController extends Controller
         abort_unless($user->role === $role && $user->can(['settings.view', 'reports.monthly.view', 'reports.monthly.export']), 403);
         [$from, $to] = $this->scheduledMonthRange();
         $file = $report->monthlyWorkbook($from, $to);
+
+        AuditRecorder::record(
+            action: 'report.exported',
+            request: $request,
+            actor: $user,
+            subjectType: 'report_export',
+            afterValues: [
+                'report_type' => 'Lampiran Email Bulanan',
+                'period_start' => $from,
+                'period_end' => $to,
+                'filename' => $file['filename'],
+            ],
+        );
 
         return response()->download($file['path'], $file['filename'], [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

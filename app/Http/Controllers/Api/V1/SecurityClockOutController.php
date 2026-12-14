@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\AuditRecorder;
 use App\CloseAttendanceSession;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\SecurityClockOutRequest;
 use App\Models\Location;
 use App\Models\User;
+use App\Models\WorkSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -67,6 +69,9 @@ class SecurityClockOutController extends Controller
                     throw ValidationException::withMessages(['location_id' => 'Pilih lokasi AST yang terdaftar.']);
                 }
 
+                $rawSnapshot = DB::table('return_assignments')->where('id', $assignmentId)->value('selection_snapshot');
+                $snapshot = is_string($rawSnapshot) ? (json_decode($rawSnapshot, true) ?? []) : [];
+
                 $event = $clockOut->record($session, $assignmentId, $actor, [
                     'location_source' => 'master',
                     'location_id' => $location->id,
@@ -75,6 +80,25 @@ class SecurityClockOutController extends Controller
                     'latitude' => $location->latitude,
                     'longitude' => $location->longitude,
                 ], $receivedAt, $key);
+
+                AuditRecorder::record(
+                    action: 'attendance.clock_out_security',
+                    request: $request,
+                    actor: $actor,
+                    actorRole: 'security',
+                    subjectType: WorkSession::class,
+                    subjectId: $session->id,
+                    afterValues: [
+                        'driver_name' => $snapshot['driver_name'] ?? null,
+                        'plate_number' => $snapshot['plate_number'] ?? null,
+                        'vehicle_model' => $snapshot['model'] ?? null,
+                        'service_date' => $session->service_date->toDateString(),
+                        'location_name' => $location->name,
+                        'location_type' => $location->type,
+                        'duration_minutes' => $session->recognized_duration_minutes,
+                    ],
+                    occurredAt: $receivedAt,
+                );
 
                 return [$event, 201];
             }, 3);

@@ -85,7 +85,7 @@ class AdminWorkspaceTest extends TestCase
         $account = User::factory()->ga()->create();
         $response = $this->actingAs($account)->get('/admin/ga')->assertOk();
         $navigation = $response->viewData('navigation');
-        foreach (['accounts', 'access', 'audit', 'settings', 'vehicles'] as $key) {
+        foreach (['accounts', 'access', 'audit', 'audit-access', 'audit-attendance', 'audit-master', 'audit-reports', 'audit-emails', 'settings', 'vehicles'] as $key) {
             $this->assertFalse($navigation->has($key));
             $this->get('/admin/ga/'.$key)->assertNotFound();
         }
@@ -97,8 +97,18 @@ class AdminWorkspaceTest extends TestCase
         $account = User::factory()->it()->create();
         $response = $this->actingAs($account)->get('/admin/it')->assertOk();
         $response->assertSee('href="'.route('admin.workspace', ['role' => 'it', 'section' => 'audit']).'"', false)
-            ->assertSee('data-search-label="audit log"', false);
-        $this->get('/admin/it/audit')->assertOk()->assertSee('id="admin-audit-log"', false);
+            ->assertSee('data-search-label="semua aktivitas" data-search-group="audit"', false)
+            ->assertSee('data-search-label="riwayat akses akun" data-search-group="audit"', false)
+            ->assertSee('data-search-label="riwayat absensi" data-search-group="audit"', false)
+            ->assertSee('data-search-label="riwayat data master" data-search-group="audit"', false)
+            ->assertSee('data-search-label="riwayat laporan &amp; ekspor" data-search-group="audit"', false)
+            ->assertSee('data-search-label="riwayat email" data-search-group="audit"', false);
+        $this->get('/admin/it/audit')->assertOk()->assertSee('id="admin-audit-log"', false)->assertSee('data-group=""', false);
+        $this->get('/admin/it/audit-access')->assertOk()->assertSee('id="admin-audit-log"', false)->assertSee('data-group="access"', false);
+        $this->get('/admin/it/audit-attendance')->assertOk()->assertSee('id="admin-audit-log"', false)->assertSee('data-group="attendance"', false);
+        $this->get('/admin/it/audit-master')->assertOk()->assertSee('id="admin-audit-log"', false)->assertSee('data-group="master"', false);
+        $this->get('/admin/it/audit-reports')->assertOk()->assertSee('id="admin-audit-log"', false)->assertSee('data-group="reports"', false);
+        $this->get('/admin/it/audit-emails')->assertOk()->assertSee('id="admin-audit-emails"', false);
         $response->assertSee('data-search-label="dashboard"', false)
             ->assertSee('data-search-label="sesi aktif"', false)
             ->assertSee('data-search-label="absensi driver"', false)

@@ -47,7 +47,12 @@ class AuthenticationTest extends TestCase
         $this->postJson('/api/v1/auth/login', ['nik' => $user->nik, 'password' => $password])
             ->assertUnprocessable()->assertJsonPath('errors.nik.0', 'NIK atau kata sandi belum sesuai.');
         $this->assertGuest();
-        $this->assertDatabaseCount('audit_logs', 0);
+        $this->assertDatabaseCount('audit_logs', 1);
+        $audit = AuditLog::query()->where('action', 'auth.login_failed')->sole();
+        $this->assertSame($user->id, $audit->actor_user_id);
+        $this->assertSame($user->nik, $audit->after_values['attempted_nik']);
+        $this->assertNotEmpty($audit->after_values['failure_reason']);
+        $this->assertStringNotContainsString($password, json_encode($audit->after_values, JSON_THROW_ON_ERROR));
     }
 
     public static function refusedCredentials(): array
@@ -57,11 +62,18 @@ class AuthenticationTest extends TestCase
 
     public function test_unknown_nik_and_missing_fields_do_not_create_a_session(): void
     {
-        $this->postJson('/api/v1/auth/login', ['nik' => 'does-not-exist', 'password' => 'password'])
+        $this->postJson('/api/v1/auth/login', ['nik' => 'does-not-exist', 'password' => 'secret-attempt'])
             ->assertUnprocessable()->assertJsonPath('errors.nik.0', 'NIK atau kata sandi belum sesuai.');
         $this->postJson('/api/v1/auth/login', [])->assertUnprocessable()->assertJsonValidationErrors(['nik', 'password']);
         $this->postJson('/api/v1/auth/login', ['nik' => ['invalid'], 'password' => 'password'])->assertUnprocessable();
         $this->assertGuest();
+        $this->assertDatabaseCount('audit_logs', 1);
+        $audit = AuditLog::query()->where('action', 'auth.login_failed')->sole();
+        $this->assertNull($audit->actor_user_id);
+        $this->assertSame('guest', $audit->actor_role);
+        $this->assertSame('does-not-exist', $audit->after_values['attempted_nik']);
+        $this->assertSame('NIK tidak terdaftar', $audit->after_values['failure_reason']);
+        $this->assertStringNotContainsString('secret-attempt', $audit->toJson());
     }
 
     public function test_repeated_login_attempts_are_limited(): void
@@ -116,8 +128,20 @@ class AuthenticationTest extends TestCase
         $this->actingAs($user)->withSession(['_token' => 'old-token'])->postJson('/api/v1/auth/logout')->assertNoContent();
         $this->assertGuest();
         $this->assertNotSame('old-token', session()->token());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'auth.logout', 'actor_user_id' => $user->id, 'actor_role' => 'driver']);
         Auth::forgetGuards();
         $this->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
+
+    public function test_admin_logout_records_audit_log(): void
+    {
+        $admin = User::factory()->it()->create();
+        $this->actingAs($admin)->post('/admin/logout')->assertRedirect(route('login'));
+        $this->assertGuest();
+        $audit = AuditLog::query()->where('action', 'auth.logout')->sole();
+        $this->assertSame($admin->id, $audit->actor_user_id);
+        $this->assertSame('it', $audit->actor_role);
+        $this->assertSame('Dashboard IT', $audit->after_values['portal']);
     }
 
     public function test_cached_clients_cannot_open_or_mutate_retired_attendance_flows(): void

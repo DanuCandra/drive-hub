@@ -53,6 +53,19 @@ class ScheduledAttendanceReport
 
             $this->storeRun($schedule, $now, $from, $to, $key, $recipients);
             DB::table('report_schedules')->where('id', $schedule->id)->update(['last_dispatched_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
+
+            AuditRecorder::record(
+                action: 'report_schedule.dispatched',
+                actorRole: 'system',
+                subjectType: 'report_schedule',
+                subjectId: (int) $schedule->id,
+                afterValues: [
+                    'frequency' => $monthly ? 'Bulanan' : 'Harian',
+                    'period_start' => $from,
+                    'period_end' => $to,
+                    'recipients' => $recipients->pluck('email')->map(fn (string $email): string => mb_strtolower($email))->values()->all(),
+                ],
+            );
         }, 3);
     }
 

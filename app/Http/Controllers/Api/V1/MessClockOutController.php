@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\AuditRecorder;
 use App\CloseAttendanceSession;
 use App\Geofence;
 use App\Http\Controllers\Controller;
@@ -9,10 +10,10 @@ use App\Http\Requests\Api\V1\CheckUserClockOutLocationRequest;
 use App\Http\Requests\Api\V1\MessClockOutRequest;
 use App\Models\Location;
 use App\Models\User;
+use App\Models\WorkSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,7 @@ class MessClockOutController extends Controller
         $receivedAt = CarbonImmutable::now('UTC');
 
         try {
-            [$event, $status] = DB::transaction(function () use ($request, $geofence, $clockOut, $fix, $assignmentId, $key, $receivedAt): array {
+            $outcome = DB::transaction(function () use ($request, $geofence, $clockOut, $fix, $assignmentId, $key, $receivedAt): array {
                 $actor = User::lockForUpdate()->findOrFail($request->user()->id);
                 abort_unless($actor->role === 'user' && $actor->is_active, 403, 'Akses tidak diizinkan.');
 
@@ -72,13 +73,16 @@ class MessClockOutController extends Controller
                         409, 'Permintaan Clock Out berbeda. Periksa status layanan.',
                     );
 
-                    return [$previous, 200];
+                    return ['rejected' => false, 'event' => $previous, 'status' => 200];
                 }
 
                 $passenger = $actor->passenger()->first();
                 abort_unless($passenger, 422, 'Profil User belum diatur.');
                 $assigned = $this->messReturns($passenger->id)->where('a.id', $assignmentId);
                 $session = $clockOut->lockOpenSession($assigned, $receivedAt);
+
+                $rawSnapshot = DB::table('return_assignments')->where('id', $assignmentId)->value('selection_snapshot');
+                $snapshot = is_string($rawSnapshot) ? (json_decode($rawSnapshot, true) ?? []) : [];
 
                 $fix->validFor($receivedAt);
                 $result = $geofence->check($fix->latitude, $fix->longitude, $fix->accuracy, Location::sharedLock()->get());
@@ -90,22 +94,79 @@ class MessClockOutController extends Controller
                         default => 'Lokasi absensi belum diatur. Hubungi admin.',
                     };
 
-                    throw new HttpResponseException(response()->json([
+                    return [
+                        'rejected' => true,
+                        'actor' => $actor,
+                        'session_id' => $session->id,
+                        'snapshot' => $snapshot,
+                        'result' => $result,
                         'message' => $message,
-                        'errors' => ['location' => [$message]],
-                        'data' => $this->locationDetails($result),
-                    ], 422)->header('Cache-Control', 'no-store, private'));
+                    ];
                 }
 
-                $event = $clockOut->record($session, $assignmentId, $actor, $fix->evidence($result['location']), $receivedAt, $key);
+                $evidence = $fix->evidence($result['location']);
+                $event = $clockOut->record($session, $assignmentId, $actor, $evidence, $receivedAt, $key);
 
-                return [$event, 201];
+                AuditRecorder::record(
+                    action: 'attendance.clock_out_user',
+                    request: $request,
+                    actor: $actor,
+                    actorRole: 'user',
+                    subjectType: WorkSession::class,
+                    subjectId: $session->id,
+                    afterValues: [
+                        'driver_name' => $snapshot['driver_name'] ?? null,
+                        'plate_number' => $snapshot['plate_number'] ?? null,
+                        'vehicle_model' => $snapshot['model'] ?? null,
+                        'service_date' => $session->service_date->toDateString(),
+                        'location_name' => $evidence['location_name'],
+                        'location_type' => $evidence['location_type'],
+                        'distance_meters' => round((float) $evidence['distance_meters'], 1),
+                        'accuracy_meters' => round((float) $evidence['accuracy_meters'], 1),
+                        'duration_minutes' => $session->recognized_duration_minutes,
+                    ],
+                    occurredAt: $receivedAt,
+                );
+
+                return ['rejected' => false, 'event' => $event, 'status' => 201];
             }, 3);
         } catch (UniqueConstraintViolationException) {
             abort(409, 'Status Clock Out sudah berubah. Periksa layanan kembali.');
         }
 
-        return $this->response($clockOut->receipt($event), $status);
+        if ($outcome['rejected']) {
+            $result = $outcome['result'];
+            $nearest = $result['location'] ?? null;
+            $snapshot = $outcome['snapshot'];
+
+            AuditRecorder::record(
+                action: 'attendance.clock_out_rejected',
+                request: $request,
+                actor: $outcome['actor'],
+                actorRole: 'user',
+                subjectType: WorkSession::class,
+                subjectId: $outcome['session_id'],
+                afterValues: [
+                    'driver_name' => $snapshot['driver_name'] ?? null,
+                    'plate_number' => $snapshot['plate_number'] ?? null,
+                    'rejection_reason' => $outcome['message'],
+                    'nearest_location_name' => is_array($nearest) ? ($nearest['name'] ?? null) : null,
+                    'distance_meters' => is_array($nearest) && isset($nearest['distance_meters'])
+                        ? round((float) $nearest['distance_meters'], 1)
+                        : null,
+                    'accuracy_meters' => round($fix->accuracy, 1),
+                ],
+                occurredAt: $receivedAt,
+            );
+
+            return response()->json([
+                'message' => $outcome['message'],
+                'errors' => ['location' => [$outcome['message']]],
+                'data' => $this->locationDetails($result),
+            ], 422)->header('Cache-Control', 'no-store, private');
+        }
+
+        return $this->response($clockOut->receipt($outcome['event']), $outcome['status']);
     }
 
     private function messReturns(int $passengerId): Builder

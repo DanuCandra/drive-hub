@@ -9,6 +9,7 @@
         'arrow' => 'arrow-right', 'search' => 'search', 'close' => 'x',
         'calendar' => 'calendar', 'inbox' => 'inbox', 'check' => 'check', 'location' => 'map-pin',
         'alert' => 'alert-triangle', 'refresh' => 'refresh',
+        'key' => 'key', 'database' => 'database', 'file-export' => 'file-export', 'mail' => 'mail',
     ];
 @endphp
 <i {{ $attributes->merge(['class' => 'icon-base ti tabler-'.($icons[$name] ?? 'smart-home')]) }} aria-hidden="true"></i>

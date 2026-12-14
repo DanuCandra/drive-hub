@@ -1,5 +1,6 @@
 import { http, apiErrors, apiMessage } from './services/http';
 import { notify } from './admin-notifications';
+import { attachAdminBaseMaps, geofenceCircleStyle, googleMapsUrl } from './admin-map-layers';
 import markerIcon from '../views/template/full-version/assets/vendor/libs/leaflet/images/marker-icon.png?url';
 import markerRetina from '../views/template/full-version/assets/vendor/libs/leaflet/images/marker-icon-2x.png?url';
 import markerShadow from '../views/template/full-version/assets/vendor/libs/leaflet/images/marker-shadow.png?url';
@@ -11,7 +12,8 @@ export async function initializeLocationEditor() {
     const save = document.getElementById('location-save'),
         reload = document.getElementById('location-reload');
     const mapError = document.getElementById('location-map-error'),
-        fit = document.getElementById('location-fit-radius');
+        fit = document.getElementById('location-fit-radius'),
+        externalMap = document.getElementById('location-open-google-maps');
     const fields = ['code', 'name', 'type', 'radius_meters', 'latitude', 'longitude'];
     const input = (key) => form.elements.namedItem(key);
     const L = window.leaFlet ?? window.L;
@@ -20,7 +22,7 @@ export async function initializeLocationEditor() {
         loading = false,
         dirty = false,
         map,
-        tiles,
+        baseMaps,
         marker,
         circle,
         baseline = '';
@@ -76,6 +78,16 @@ export async function initializeLocationEditor() {
         if (!map) return;
         const point = coords(),
             meters = radius();
+        const externalHref = point ? googleMapsUrl(point[0], point[1]) : null;
+        if (externalMap) {
+            if (externalHref) {
+                externalMap.href = externalHref;
+                visible(externalMap, true);
+            } else {
+                externalMap.removeAttribute('href');
+                visible(externalMap, false);
+            }
+        }
         if (!point) {
             if (marker) {
                 marker.remove();
@@ -107,16 +119,12 @@ export async function initializeLocationEditor() {
             });
         } else marker.setLatLng(point);
         if (meters) {
-            if (circle) circle.setLatLng(point).setRadius(meters);
+            const style = geofenceCircleStyle(baseMaps?.getMode() ?? 'satellite');
+            if (circle) circle.setLatLng(point).setRadius(meters).setStyle(style);
             else
                 circle = L.circle(point, {
                     radius: meters,
-                    color:
-                        getComputedStyle(document.documentElement)
-                            .getPropertyValue('--bs-primary')
-                            .trim() || '#183153',
-                    fillOpacity: 0.12,
-                    weight: 2,
+                    ...style,
                 }).addTo(map);
         } else if (circle) {
             circle.remove();
@@ -134,21 +142,14 @@ export async function initializeLocationEditor() {
             updateMap(true);
             return;
         }
-        map = L.map('location-map', { scrollWheelZoom: false }).setView([-7, 110.4], 12);
-        tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution:
-                '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        }).addTo(map);
-        tiles.on('tileerror', () => visible(mapError, true));
-        map.getContainer().addEventListener(
-            'wheel',
-            (event) => {
-                if (event.ctrlKey || event.metaKey) map.scrollWheelZoom.enable();
-                else map.scrollWheelZoom.disable();
+        map = L.map('location-map', { scrollWheelZoom: true }).setView([-7, 110.4], 12);
+        baseMaps = attachAdminBaseMaps(L, map, {
+            onError: () => visible(mapError, true),
+            onModeChange: (mode) => {
+                visible(mapError, false);
+                circle?.setStyle(geofenceCircleStyle(mode));
             },
-            { capture: true, passive: true },
-        );
+        });
         map.on('click', (event) => {
             if (readOnly || busy) return;
             setPin(event.latlng);
@@ -207,7 +208,7 @@ export async function initializeLocationEditor() {
     });
     document.getElementById('location-map-retry').addEventListener('click', () => {
         visible(mapError, false);
-        tiles?.redraw();
+        baseMaps?.redraw();
     });
     document.getElementById('location-load-retry').addEventListener('click', () => void load());
     reload.addEventListener('click', () => void load());

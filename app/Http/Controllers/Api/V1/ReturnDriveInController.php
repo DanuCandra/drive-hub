@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\AuditRecorder;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreReturnDriveInRequest;
-use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WorkSession;
@@ -158,19 +158,35 @@ class ReturnDriveInController extends Controller
                 $session->increment('lock_version');
 
                 $newAssignment = $this->assignmentData(DB::table('return_assignments')->find($id));
+                $auditAfter = $newAssignment + [
+                    'driver_name' => $actor->name,
+                    'driver_nik' => $actor->nik,
+                    'service_date' => $session->service_date->toDateString(),
+                ];
+
                 if ($current) {
-                    AuditLog::create([
-                        'actor_user_id' => $actor->id,
-                        'actor_role' => 'driver',
-                        'action' => 'attendance.return_reassigned',
-                        'subject_type' => WorkSession::class,
-                        'subject_id' => $session->id,
-                        'before_values' => $this->assignmentData($current, $newAssignment['drive_in_at']),
-                        'after_values' => $newAssignment,
-                        'ip_address' => $request->ip(),
-                        'user_agent' => $request->userAgent(),
-                        'occurred_at' => $selectedAt,
-                    ]);
+                    AuditRecorder::record(
+                        action: 'attendance.return_reassigned',
+                        request: $request,
+                        actor: $actor,
+                        actorRole: 'driver',
+                        subjectType: WorkSession::class,
+                        subjectId: $session->id,
+                        beforeValues: $this->assignmentData($current, $newAssignment['drive_in_at']),
+                        afterValues: $auditAfter,
+                        occurredAt: $selectedAt,
+                    );
+                } else {
+                    AuditRecorder::record(
+                        action: 'attendance.return_selected',
+                        request: $request,
+                        actor: $actor,
+                        actorRole: 'driver',
+                        subjectType: WorkSession::class,
+                        subjectId: $session->id,
+                        afterValues: $auditAfter,
+                        occurredAt: $selectedAt,
+                    );
                 }
 
                 return [$newAssignment, $current ? 200 : 201];

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\AttendanceReport;
+use App\AuditRecorder;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ListAttendanceReportRequest;
 use App\Http\Resources\Api\V1\AdminAttendanceReportResource;
@@ -68,22 +69,62 @@ class AdminAttendanceReportController extends Controller
 
     public function export(ListAttendanceReportRequest $request, string $period): BinaryFileResponse
     {
-        return $this->download($period, $request->validated());
+        $filters = $request->validated();
+        $driver = isset($filters['driver_id'])
+            ? Driver::query()->with('user:id,name,nik')->find($filters['driver_id'])
+            : null;
+
+        return $this->download(
+            $request,
+            $period,
+            $filters,
+            $period === 'monthly' ? 'Rekap Bulanan' : 'Laporan Harian',
+            $driver,
+        );
     }
 
     public function monthlyDriverExport(ListAttendanceReportRequest $request, string $driver): BinaryFileResponse
     {
-        abort_unless(Driver::whereKey($driver)->exists(), 404, 'Driver tidak ditemukan.');
+        $driverModel = Driver::query()->with('user:id,name,nik')->find($driver);
+        abort_unless($driverModel !== null, 404, 'Driver tidak ditemukan.');
         $filters = $request->validated();
         unset($filters['sort'], $filters['direction']);
 
-        return $this->download('monthly', $filters + ['driver_id' => $driver]);
+        return $this->download(
+            $request,
+            'monthly',
+            $filters + ['driver_id' => $driver],
+            'Rekap Bulanan per Driver',
+            $driverModel,
+        );
     }
 
     /** @param array<string, mixed> $filters */
-    private function download(string $period, array $filters): BinaryFileResponse
-    {
+    private function download(
+        Request $request,
+        string $period,
+        array $filters,
+        string $reportType,
+        ?Driver $driver = null,
+    ): BinaryFileResponse {
+        [$from, $to] = $this->report->range($filters);
         $file = $this->report->workbook($period, $filters);
+
+        AuditRecorder::record(
+            action: 'report.exported',
+            request: $request,
+            actor: $request->user(),
+            subjectType: 'report_export',
+            subjectId: $driver?->id,
+            afterValues: array_filter([
+                'report_type' => $reportType,
+                'period_start' => $from,
+                'period_end' => $to,
+                'driver_name' => $driver?->user?->name,
+                'driver_nik' => $driver?->user?->nik,
+                'filename' => $file['filename'],
+            ], static fn (mixed $value): bool => $value !== null && $value !== ''),
+        );
 
         return response()->download($file['path'], $file['filename'], [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\AdminPermissions;
+use App\AuditRecorder;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ListReportDeliveriesRequest;
 use App\Http\Requests\Api\V1\SaveReportScheduleRequest;
@@ -96,12 +97,15 @@ class ReportScheduleController extends Controller
             unset($before['revision']);
             $auditAfter = $after;
             unset($auditAfter['revision']);
-            AuditLog::create([
-                'actor_user_id' => $request->user()->id, 'actor_role' => $request->user()->role,
-                'action' => 'report_schedule.updated', 'subject_type' => 'report_schedule', 'subject_id' => $scheduleId,
-                'before_values' => $before, 'after_values' => $auditAfter,
-                'occurred_at' => now('UTC'), 'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(),
-            ]);
+            AuditRecorder::record(
+                action: 'report_schedule.updated',
+                request: $request,
+                actor: $request->user(),
+                subjectType: 'report_schedule',
+                subjectId: $scheduleId,
+                beforeValues: $before,
+                afterValues: $auditAfter,
+            );
 
             return $after;
         }, 3);
@@ -115,7 +119,39 @@ class ReportScheduleController extends Controller
         $input = $request->validated();
         $id = $reports->prepareTest($frequency, $input['email'], $input['request_id'], (int) $request->user()->id);
         $reports->deliver($id, $sender);
-        $delivery = DB::table('report_deliveries')->where('id', $id)->sole(['status', 'error_message']);
+        $delivery = DB::table('report_deliveries as d')
+            ->join('report_runs as r', 'r.id', '=', 'd.report_run_id')
+            ->where('d.id', $id)
+            ->sole(['d.email', 'd.status', 'd.error_message', 'r.period_start', 'r.period_end']);
+
+        $alreadyAudited = AuditLog::query()
+            ->where('action', 'report_schedule.tested')
+            ->where('subject_type', 'report_delivery')
+            ->where('subject_id', $id)
+            ->exists();
+
+        if (! $alreadyAudited) {
+            AuditRecorder::record(
+                action: 'report_schedule.tested',
+                request: $request,
+                actor: $request->user(),
+                subjectType: 'report_delivery',
+                subjectId: $id,
+                afterValues: array_filter([
+                    'frequency' => $frequency === 'monthly' ? 'Bulanan' : 'Harian',
+                    'email' => mb_strtolower((string) $delivery->email),
+                    'period_start' => substr((string) $delivery->period_start, 0, 10),
+                    'period_end' => substr((string) $delivery->period_end, 0, 10),
+                    'status' => match ($delivery->status) {
+                        'sent' => 'Terkirim',
+                        'failed' => 'Gagal',
+                        'sending' => 'Mengirim',
+                        default => 'Menunggu',
+                    },
+                    'error_message' => $delivery->error_message,
+                ], static fn (mixed $value): bool => $value !== null),
+            );
+        }
 
         return $this->response(['status' => $delivery->status, 'error_message' => $delivery->error_message]);
     }

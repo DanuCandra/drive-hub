@@ -1,4 +1,5 @@
 import { escapeTableText as escape } from './admin-datatables';
+import { attachAdminBaseMaps, googleMapsUrl } from './admin-map-layers';
 
 export const coordinatesLabel = ({ latitude, longitude }) =>
     `${latitude.toFixed(7)}, ${longitude.toFixed(7)}`;
@@ -19,7 +20,7 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
     const groups = new Map();
     const markers = new Map();
     let map;
-    let tiles;
+    let baseMaps;
     let loadingMap = false;
     let disposed = false;
 
@@ -36,11 +37,6 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
     visible(zoomHint, false);
     if (!groups.size) return;
 
-    function wheel(event) {
-        if (event.ctrlKey || event.metaKey) map?.scrollWheelZoom.enable();
-        else map?.scrollWheelZoom.disable();
-    }
-
     function openPoint(event) {
         const button = event.target.closest('[data-map-point]');
         const marker = markers.get(button?.dataset.mapPoint);
@@ -55,7 +51,7 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
         if (disposed || loadingMap) return;
         visible(error, false);
         if (map) {
-            tiles.redraw();
+            baseMaps?.redraw();
             return;
         }
 
@@ -67,7 +63,7 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
             if (disposed) return;
             const L = window.L;
             visible(container, true);
-            map = L.map(container, { scrollWheelZoom: false });
+            map = L.map(container, { scrollWheelZoom: true });
             map.fitBounds(
                 [...groups.values()].map((group) => group.position),
                 {
@@ -75,16 +71,14 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
                     maxZoom: 17,
                 },
             );
-            tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19,
-                attribution:
-                    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-            });
-            tiles
-                .on('tileerror', () => {
+            baseMaps = attachAdminBaseMaps(L, map, {
+                onError: () => {
                     if (!disposed) visible(error, true);
-                })
-                .addTo(map);
+                },
+                onModeChange: () => {
+                    if (!disposed) visible(error, false);
+                },
+            });
 
             let markerNumber = 0;
             for (const { position, entries } of groups.values()) {
@@ -101,11 +95,15 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
                     </div>`,
                     )
                     .join('');
+                const externalHref = googleMapsUrl(entries[0].latitude, entries[0].longitude);
+                const externalLink = externalHref
+                    ? `<a href="${escape(externalHref)}" target="_blank" rel="noopener noreferrer" class="small ms-2 text-nowrap">Google Maps</a>`
+                    : '';
                 const content = `<div class="attendance-map-point-details">${details}
-                    <div class="small border-top pt-2 mt-2">${coordinatesLabel(entries[0])}</div></div>`;
+                    <div class="small border-top pt-2 mt-2 d-flex align-items-center justify-content-between gap-2"><span>${coordinatesLabel(entries[0])}</span>${externalLink}</div></div>`;
                 const icon = L.divIcon({
                     className: '',
-                    html: `<span class="badge rounded-pill bg-primary border border-white shadow-sm d-flex align-items-center justify-content-center w-100 h-100">${++markerNumber}</span>`,
+                    html: `<span class="badge rounded-pill bg-primary admin-map-marker-badge border border-white shadow-sm d-flex align-items-center justify-content-center w-100 h-100">${++markerNumber}</span>`,
                     iconSize: [28, 28],
                     iconAnchor: [14, 14],
                     popupAnchor: [0, -14],
@@ -127,7 +125,9 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
             });
             visible(zoomHint, true);
         } catch {
-            map?.remove();
+            baseMaps?.destroy();
+        baseMaps = undefined;
+        map?.remove();
             map = undefined;
             markers.clear();
             visible(container, false);
@@ -141,16 +141,16 @@ export function initializeAttendanceMap(root, points, loadLibrary) {
         }
     }
 
-    container.addEventListener('wheel', wheel, { capture: true, passive: true });
     root.addEventListener('click', openPoint);
     retry.addEventListener('click', load);
     void load();
 
     return () => {
         disposed = true;
-        container.removeEventListener('wheel', wheel, true);
         root.removeEventListener('click', openPoint);
         retry.removeEventListener('click', load);
+        baseMaps?.destroy();
+        baseMaps = undefined;
         map?.remove();
         visible(loading, false);
         panel.setAttribute('aria-busy', 'false');
